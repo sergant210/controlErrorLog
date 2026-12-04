@@ -806,5 +806,72 @@ foreach (glob($subTmp . '/cel-archive/*') as $file) {
 rmdir($subTmp . '/cel-archive');
 rmdir($subTmp);
 
+// Extra edge cases from code review: separators, unsafe ids, consumers (#38).
+$edgeTmp = sys_get_temp_dir() . '/cel-edge-test-' . getmypid();
+mkdir($edgeTmp, 0777, true);
+
+$backModx = new modX(['cache_path' => $cachePath], [
+    'target' => 'FILE',
+    'options' => ['filepath' => $edgeTmp . '/cel\\', 'filename' => 'main.log'],
+]);
+file_put_contents($edgeTmp . '/cel\\main.log', "back\n");
+file_put_contents($edgeTmp . '/unrelated.log', "other\n");
+$backIds = [];
+foreach ((new celSystemErrorLogGetFilesProcessor($backModx))->process()['object'] as $file) {
+    $backIds[] = $file['id'];
+}
+$check(['main.log'], $backIds, 'trailing backslash prefix stays in prefix mode on Unix');
+$check(
+    $edgeTmp . '/cel\\main.log',
+    (new celLogPathTestProcessor($backModx))->requested('main.log'),
+    'trailing backslash prefix id resolves back to the file'
+);
+
+$unsafeModx = new modX(['cache_path' => $cachePath], [
+    'target' => 'FILE',
+    'options' => ['filepath' => $edgeTmp . '/cel-', 'filename' => 'safe.log'],
+]);
+file_put_contents($edgeTmp . '/cel-safe.log', "safe\n");
+file_put_contents($edgeTmp . '/cel-foo\\bar.log', "unsafe\n");
+$unsafeIds = [];
+foreach ((new celSystemErrorLogGetFilesProcessor($unsafeModx))->process()['object'] as $file) {
+    $unsafeIds[] = $file['id'];
+}
+$check(false, in_array('foo\\bar.log', $unsafeIds, true), 'unsafe file name is skipped by listFiles');
+$check(true, count($unsafeIds) === count(array_unique($unsafeIds)), 'all returned ids are unique');
+foreach ($unsafeIds as $id) {
+    $check(true, is_file((new celLogPathTestProcessor($unsafeModx))->requested($id)), 'unsafe case id round-trips: ' . $id);
+}
+
+$getModx = new modX([
+    'cache_path' => $cachePath,
+    'controlerrorlog.format_output' => false,
+], [
+    'target' => 'FILE',
+    'options' => ['filepath' => $edgeTmp . '/get-', 'filename' => 'main.log'],
+]);
+file_put_contents($edgeTmp . '/get-main.log', "line\n");
+$getResponse = (new controlErrorLogGetProcessor($getModx))->process();
+$check('get-main.log', $getResponse['object']['name'], 'mgr/get reads the prefixed physical file');
+$check("line\n", $getResponse['object']['log'], 'mgr/get reads the prefixed log');
+
+$noDeleteModx = new modX([
+    'cache_path' => $cachePath,
+    'controlerrorlog.allow_copy_deletion' => false,
+], [
+    'target' => 'FILE',
+    'options' => ['filepath' => $edgeTmp . '/keep-', 'filename' => 'main.log'],
+]);
+file_put_contents($edgeTmp . '/keep-main.log', "main\n");
+file_put_contents($edgeTmp . '/keep-copy.log', "copy\n");
+(new controlErrorLogClearProcessor($noDeleteModx, ['file' => 'copy.log']))->process();
+$check(true, file_exists($edgeTmp . '/keep-copy.log'), 'prefix copy is not deleted when deletion is disabled');
+$check('', file_get_contents($edgeTmp . '/keep-copy.log'), 'prefix copy is cleared instead');
+
+foreach (glob($edgeTmp . '/*') as $file) {
+    unlink($file);
+}
+rmdir($edgeTmp);
+
 echo $failures ? "\n{$failures} test(s) failed.\n" : "\nAll tests passed.\n";
 exit($failures ? 1 : 0);

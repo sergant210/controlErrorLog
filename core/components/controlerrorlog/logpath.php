@@ -47,7 +47,8 @@ if (!class_exists('celLogLocation')) {
             $this->prefix = $this->resolvePrefix();
             $this->filename = $this->resolveFilename();
             $last = substr($this->prefix, -1);
-            $this->prefixMode = !in_array($last, ['/', '\\', DIRECTORY_SEPARATOR], true)
+            $separators = (DIRECTORY_SEPARATOR === '\\') ? ['/', '\\'] : ['/'];
+            $this->prefixMode = !in_array($last, $separators, true)
                 && strpos($this->filename, '/') === false;
         }
 
@@ -73,7 +74,7 @@ if (!class_exists('celLogLocation')) {
             return rtrim($path, '/\\') . DIRECTORY_SEPARATOR;
         }
 
-        /** Normalise a relative log name: separators and traversal segments. */
+        /** Normalize a relative log name: separators and traversal segments. */
         protected function normalizeName($value)
         {
             if (!is_scalar($value)) {
@@ -81,7 +82,11 @@ if (!class_exists('celLogLocation')) {
             }
             $segments = [];
             foreach (explode('/', str_replace('\\', '/', (string)$value)) as $segment) {
-                if ($segment === '' || $segment === '.' || $segment === '..') {
+                if ($segment === '' || $segment === '.') {
+                    continue;
+                }
+                if ($segment === '..') {
+                    array_pop($segments);
                     continue;
                 }
                 $segments[] = $segment;
@@ -161,7 +166,7 @@ if (!class_exists('celLogLocation')) {
         /** File name prefix used in prefix mode. */
         public function namePrefix()
         {
-            return $this->prefixMode ? basename(rtrim($this->prefix, '/\\')) : '';
+            return $this->prefixMode ? basename($this->prefix) : '';
         }
 
         /** Relative id for a full path, inverse of fullPath(). */
@@ -214,12 +219,23 @@ if (!class_exists('celLogLocation')) {
             return $this->rootPath($basename);
         }
 
+        /** Canonical key for comparing paths on case-insensitive filesystems. */
+        protected function canonicalPath($path)
+        {
+            $value = str_replace('\\', '/', (string)$path);
+            $real = @realpath($value);
+            $value = ($real !== false) ? $real : $value;
+
+            return (DIRECTORY_SEPARATOR === '\\' || PHP_OS === 'Darwin') ? strtolower($value) : $value;
+        }
+
         /** List the main log and its copies as id/name pairs. */
         public function listFiles()
         {
             $mainPath = str_replace('\\', '/', $this->mainPath());
-        $mainId = $this->relativeName($mainPath);
-        $files = [['id' => $mainId, 'name' => basename($mainPath)]];
+            $mainKey = $this->canonicalPath($mainPath);
+            $mainId = $this->relativeName($mainPath);
+            $files = [['id' => $mainId, 'name' => basename($mainPath)]];
             $directory = $this->directory();
             if (!is_dir($directory) || !is_readable($directory)) {
                 return $files;
@@ -242,7 +258,10 @@ if (!class_exists('celLogLocation')) {
                     } else {
                         $relative = $base . $name;
                     }
-                    if ($relative === '' || str_replace('\\', '/', $fileInfo->getPathname()) === $mainPath) {
+                    if ($relative === '' || !$this->isSafeRelative($relative) || substr($relative, -4) !== '.log') {
+                        continue;
+                    }
+                    if ($this->canonicalPath($fileInfo->getPathname()) === $mainKey) {
                         continue;
                     }
                     $files[] = ['id' => $relative, 'name' => basename($relative)];
@@ -257,7 +276,10 @@ if (!class_exists('celLogLocation')) {
 }
 
 if (!function_exists('celGetLocation')) {
-    /** @param modX $modx @return celLogLocation */
+    /**
+     * @param modX $modx
+     * @return celLogLocation
+     */
     function celGetLocation($modx)
     {
         return new celLogLocation($modx);
