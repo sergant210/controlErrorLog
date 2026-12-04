@@ -971,6 +971,7 @@ $bootConfig = [
 ];
 $bootLog = $bootTmp . '/error.log';
 file_put_contents($bootLog, "line one\nline two\n");
+clearstatcache(true, $bootLog);
 
 $configModx = new modX($bootConfig);
 $configSpy = new celGetSpyProcessor($configModx, ['includeContent' => false]);
@@ -1002,6 +1003,7 @@ $check('rendered log', $contentResponse['object']['log'], 'full request keeps re
 // A large log: the expensive getLastLines() path must also be skipped.
 $bigLog = $bootTmp . '/big.log';
 file_put_contents($bigLog, str_repeat('x', 1048576));
+clearstatcache(true, $bigLog);
 $bigConfig = $bootConfig;
 $bigConfig['error_log_filename'] = 'big.log';
 $bigConfigModx = new modX($bigConfig);
@@ -1043,6 +1045,7 @@ $check('', $webResponse['object']['log'], 'web/get response has no log content')
 $check(0, $webResponse['object']['messages_count'], 'web/get response has no message count');
 
 file_put_contents($bootLog, '');
+clearstatcache(true, $bootLog);
 $emptyModx = new modX($bootConfig);
 $emptySpy = new celGetSpyProcessor($emptyModx, ['includeContent' => false]);
 $emptyResponse = $emptySpy->process();
