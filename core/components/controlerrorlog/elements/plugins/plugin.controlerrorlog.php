@@ -56,6 +56,7 @@ switch ($modx->event->name) {
                 'log' => $rObject['log'],
                 'messages_count' => $rObject['messages_count'],
             ];
+            $jsonFlags = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP;
             $inlineJson = json_encode($inlineConfig, $jsonFlags);
             $inlineJson = $inlineJson === false ? '{}' : $inlineJson;
             $_html = "<script>\r\n\twindow.controlErrorLog = window.controlErrorLog || {};\r\n\tObject.assign(window.controlErrorLog, " . $inlineJson . ");\r\n</script>";

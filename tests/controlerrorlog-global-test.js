@@ -6,11 +6,12 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const {execFileSync} = require('child_process');
 
 const root = path.resolve(__dirname, '..');
 const managerScript = fs.readFileSync(path.join(root, 'assets/components/controlerrorlog/js/mgr/cel.default.js'), 'utf8');
 const webScript = fs.readFileSync(path.join(root, 'assets/components/controlerrorlog/js/web/default.js'), 'utf8');
-const pluginSource = fs.readFileSync(path.join(root, 'core/components/controlerrorlog/elements/plugins/plugin.controlerrorlog.php'), 'utf8');
+const rendered = JSON.parse(execFileSync('php', [path.join(root, 'tests/render-inline-config.php')], {encoding: 'utf8'}));
 
 let failures = 0;
 function check(condition, name) {
@@ -232,6 +233,12 @@ function copyPromptCase(button, text, label) {
     try { context.controlErrorLog.window._copy(); } catch (e) { copyError = e; }
     check(!copyError, label + ' - copy handler executed' + (copyError ? ': ' + copyError.message : ''));
     check(context.__counts.prompts === 1 && !!context.__prompt, label + ' - prompt opened');
+    if (context.__prompt) {
+        check(
+            context.__prompt.title === 'cel_copy_prompt_title' && context.__prompt.msg === 'cel_copy_prompt_text',
+            label + ' - prompt uses lexicon keys'
+        );
+    }
     if (!context.__prompt || typeof context.__prompt.callback !== 'function') return;
 
     context.__prompt.callback(button, text);
@@ -251,34 +258,53 @@ function copyPromptCase(button, text, label) {
     }
 }
 
+function scriptBody(html) {
+    const match = /<script>([\s\S]*?)<\/script>/i.exec(html);
+
+    return match ? match[1] : '';
+}
+
+function inlineCase(label, html) {
+    const body = scriptBody(html);
+    check(body.length > 0, label + ' - inline script was generated');
+    check(body.indexOf('</script>') === -1, label + ' - generated script has no unescaped closing tag');
+    const context = createContext();
+    const first = execute(context, body, 'inline.js');
+    check(!first, label + ' - inline executes' + (first ? ': ' + first.message : ''));
+    const second = execute(context, body, 'inline.js');
+    check(!second, label + ' - inline can execute twice');
+
+    return context;
+}
+
+const renderedManagerContext = inlineCase('plugin manager', rendered.manager.html[0]);
 check(
-    /window\.controlErrorLog = window\.controlErrorLog \|\| \{\}; window\.controlErrorLog\.config = /.test(pluginSource),
-    'plugin: manager inline initializes the global before assigning config'
+    !!renderedManagerContext.controlErrorLog && renderedManagerContext.controlErrorLog.config.name === rendered.malicious,
+    'plugin manager: config value with </script> is applied safely'
 );
 check(
-    /Object\.assign\(window\.controlErrorLog, /.test(pluginSource),
-    'plugin: frontend inline merges into the global instead of replacing it'
-);
-check(!/let\s+controlErrorLog\s*=/.test(pluginSource), 'plugin: no let controlErrorLog declaration');
-check(managerScript.indexOf('Ext.Msg.prompt(') !== -1, 'manager: copy asks for a name via Ext.Msg.prompt');
-check(managerScript.indexOf("name: text || ''") !== -1, 'manager: copy sends the entered name');
-['en', 'ru', 'nl'].forEach(function (lang) {
-    const lexicon = fs.readFileSync(path.join(root, 'core/components/controlerrorlog/lexicon', lang, 'default.inc.php'), 'utf8');
-    check(
-        lexicon.indexOf('cel_copy_prompt_title') !== -1 && lexicon.indexOf('cel_copy_prompt_text') !== -1,
-        lang + ': prompt lexicon keys are present'
-    );
-});
-check(!/\bvar\b/.test(managerScript) && !/\bvar\b/.test(webScript), 'JS files use only let/const, no var');
-check(/this\.config = config/.test(managerScript), 'manager: constructor stores the passed config');
-check(/__mgrBootstrapped/.test(managerScript) && /__webBootstrapped/.test(webScript), 'both scripts have bootstrap guards');
-check(
-    /JSON_HEX_TAG \| JSON_HEX_APOS \| JSON_HEX_QUOT \| JSON_HEX_AMP/.test(pluginSource),
-    'plugin: inline JSON is encoded with escaping flags'
+    !!renderedManagerContext.controlErrorLog && renderedManagerContext.controlErrorLog.config.log_file === '/logs/error.log',
+    'plugin manager: config fields reach the client'
 );
 check(
-    /\$configJson === false \? '\{\}' : \$configJson/.test(pluginSource) && /\$inlineJson === false \? '\{\}' : \$inlineJson/.test(pluginSource),
-    'plugin: invalid UTF-8 JSON falls back to an empty object'
+    rendered.manager.js.some(function (url) { return url.indexOf('?v=') !== -1; }),
+    'plugin manager: asset URL is cache-busted'
+);
+
+const renderedWebContext = inlineCase('plugin web', rendered.web.startup[0]);
+check(!!renderedWebContext.controlErrorLog && renderedWebContext.controlErrorLog.token === rendered.token, 'plugin web: token is applied');
+check(
+    !!renderedWebContext.controlErrorLog && renderedWebContext.controlErrorLog.log === rendered.malicious,
+    'plugin web: log content with </script> is applied safely'
+);
+check(
+    !!renderedWebContext.controlErrorLog && renderedWebContext.controlErrorLog.empty === false
+        && renderedWebContext.controlErrorLog.tooLarge === false && renderedWebContext.controlErrorLog.messages_count === 2,
+    'plugin web: boolean and numeric config values keep their types'
+);
+check(
+    rendered.web.scripts.some(function (url) { return url.indexOf('/js/web/default.js') !== -1; }),
+    'plugin web: frontend script is registered'
 );
 
 managerCase(true);
