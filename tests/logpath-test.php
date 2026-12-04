@@ -234,6 +234,7 @@ require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/copy.class.php';
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/get.class.php';
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/web/get.class.php';
+require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/web/clear.class.php';
 
 class celLogPathTestProcessor extends controlErrorLogProcessor
 {
@@ -1043,6 +1044,49 @@ $check(false, $webModx->processorCalls[0]['properties']['includeContent'], 'web/
 $check('web-token', $webModx->processorCalls[0]['properties']['token'], 'web/get passes the token through');
 $check('', $webResponse['object']['log'], 'web/get response has no log content');
 $check(0, $webResponse['object']['messages_count'], 'web/get response has no message count');
+
+// Token validation must reject malformed values before they reach hash_equals (#40).
+class celTokenGuardSpy extends controlErrorLogTokenGuard
+{
+    public static $arguments = [];
+
+    protected static function equals($known, $user)
+    {
+        self::$arguments = [$known, $user];
+
+        return true;
+    }
+}
+
+$check(true, controlErrorLogTokenGuard::isRequestToken('server-secret'), 'api boundary accepts a non-empty string token');
+$check(false, controlErrorLogTokenGuard::isRequestToken(['1']), 'api boundary rejects an array token');
+$check(false, controlErrorLogTokenGuard::isRequestToken(null), 'api boundary rejects a missing token');
+$check(false, controlErrorLogTokenGuard::isRequestToken(''), 'api boundary rejects an empty token');
+$check(false, controlErrorLogTokenGuard::isRequestToken(0), 'api boundary rejects a numeric token');
+$check(false, controlErrorLogTokenGuard::isRequestToken(false), 'api boundary rejects a boolean token');
+
+$_SESSION['controlerrorlog']['token'] = 'server-secret';
+$check(true, controlErrorLogTokenGuard::matches('server-secret', 'server-secret'), 'guard accepts a matching token');
+$check(false, controlErrorLogTokenGuard::matches('server-secret', 'wrong'), 'guard rejects a wrong token');
+$check(false, controlErrorLogTokenGuard::matches('server-secret', ['1']), 'guard rejects an array token');
+$check(false, controlErrorLogTokenGuard::matches('server-secret', null), 'guard rejects a missing token');
+$check(false, controlErrorLogTokenGuard::matches('server-secret', ''), 'guard rejects an empty token');
+$check(false, controlErrorLogTokenGuard::matches(null, 'server-secret'), 'guard rejects a missing session token');
+$check(false, controlErrorLogTokenGuard::matches(['1'], 'server-secret'), 'guard rejects a non-string session token');
+$check(false, controlErrorLogTokenGuard::matches('', 'server-secret'), 'guard rejects an empty session token');
+celTokenGuardSpy::$arguments = [];
+celTokenGuardSpy::matches('server-secret', 'server-secret');
+$check(['server-secret', 'server-secret'], celTokenGuardSpy::$arguments, 'session token is passed as the known string');
+
+$tokenModx = new modX();
+$check(true, (new controlErrorLogWebGetProcessor($tokenModx, ['token' => 'server-secret']))->checkPermissions(), 'web/get accepts a valid token');
+$check(false, (new controlErrorLogWebGetProcessor($tokenModx, ['token' => ['1']]))->checkPermissions(), 'web/get rejects an array token');
+$check(false, (new controlErrorLogWebGetProcessor($tokenModx))->checkPermissions(), 'web/get rejects a missing token');
+$check(false, (new controlErrorLogWebGetProcessor($tokenModx, ['token' => 'wrong']))->checkPermissions(), 'web/get rejects a wrong token');
+$check(true, (new controlErrorLogWebClearProcessor($tokenModx, ['token' => 'server-secret']))->checkPermissions(), 'web/clear accepts a valid token');
+$check(false, (new controlErrorLogWebClearProcessor($tokenModx, ['token' => null]))->checkPermissions(), 'web/clear rejects a null token');
+$check(false, (new controlErrorLogWebClearProcessor($tokenModx, ['token' => 'wrong']))->checkPermissions(), 'web/clear rejects a wrong token');
+unset($_SESSION['controlerrorlog']);
 
 file_put_contents($bootLog, '');
 clearstatcache(true, $bootLog);

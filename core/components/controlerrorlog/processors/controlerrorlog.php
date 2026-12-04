@@ -4,14 +4,15 @@
  * Base controlErrorLog processor
  */
 include_once dirname(__DIR__) . '/logpath.php';
+include_once dirname(__DIR__) . '/token.php';
 
 abstract class controlErrorLogProcessor extends modProcessor
 {
     protected function checkToken()
     {
-        $token = $this->getProperty('token');
+        $secret = isset($_SESSION['controlerrorlog']['token']) ? $_SESSION['controlerrorlog']['token'] : null;
 
-        return isset($_SESSION['controlerrorlog']['token']) && hash_equals($token, $_SESSION['controlerrorlog']['token']);
+        return controlErrorLogTokenGuard::matches($secret, $this->getProperty('token'));
     }
 
     protected function getLogFilename()
