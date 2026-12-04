@@ -7,12 +7,7 @@ if ($bootstrap === null) {
 }
 require_once $bootstrap;
 
-$startDirs = [];
-if (!empty($_SERVER['DOCUMENT_ROOT'])) {
-    $startDirs[] = $_SERVER['DOCUMENT_ROOT'];
-}
-$startDirs[] = __DIR__;
-$config = celFindModxConfig($startDirs);
+$config = celFindModxConfig(celWebBootstrapStartDirs(__DIR__));
 if ($config === null) {
     celServerErrorResponse();
 }

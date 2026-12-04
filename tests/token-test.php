@@ -5,6 +5,7 @@
  *
  * Run: php tests/token-test.php
  */
+require_once __DIR__ . '/checker.php';
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/token.php';
 
 class celTokenGuardOrderSpy extends controlErrorLogTokenGuard
@@ -19,17 +20,7 @@ class celTokenGuardOrderSpy extends controlErrorLogTokenGuard
     }
 }
 
-$failures = 0;
-$check = function ($expected, $actual, $label) use (&$failures) {
-    if ($expected !== $actual) {
-        $failures++;
-        echo "not ok - {$label}\n";
-        echo '  expected: ' . var_export($expected, true) . "\n";
-        echo '  actual:   ' . var_export($actual, true) . "\n";
-    } else {
-        echo "ok - {$label}\n";
-    }
-};
+$check = celTestMakeChecker($failures);
 
 $check(true, controlErrorLogTokenGuard::isToken('server-secret'), 'isToken accepts a non-empty string');
 $check(false, controlErrorLogTokenGuard::isToken(['1']), 'isToken rejects an array token');

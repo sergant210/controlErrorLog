@@ -5,8 +5,9 @@
  *
  * Run: php tests/bootstrap-test.php
  */
-require_once __DIR__ . '/stubs.php';
+require_once __DIR__ . '/checker.php';
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/bootstrap.php';
+require_once dirname(__DIR__) . '/assets/components/controlerrorlog/bootstrap-locator.php';
 
 $check = celTestMakeChecker($failures);
 
@@ -22,6 +23,8 @@ foreach ($entryPoints as $dir) {
     mkdir($dir, 0777, true);
 }
 file_put_contents($configFile, '<?php define("MODX_CORE_PATH", ' . var_export($site . '/core/', true) . ');');
+$bootstrapFile = $site . '/core/components/controlerrorlog/bootstrap.php';
+copy(dirname(__DIR__) . '/core/components/controlerrorlog/bootstrap.php', $bootstrapFile);
 
 foreach ($entryPoints as $name => $dir) {
     $check($configFile, celFindModxConfig([$dir]), $name . ' finds config from a deeper site root');
@@ -30,6 +33,8 @@ $check($configFile, celFindModxConfig([$entryPoints['api'], $site . '/public']),
 $check(null, celFindModxConfig([$tmp . '/missing']), 'missing start dir returns null');
 $check(null, celFindModxConfig(['']), 'empty start dir returns null');
 $check(true, is_file($configFile), 'config file is created at the site root');
+$check($bootstrapFile, celFindComponentBootstrap($entryPoints['api']), 'web API finds bootstrap from a deeper site root');
+$check($bootstrapFile, celFindComponentBootstrap($entryPoints['connector']), 'connector finds bootstrap from a deeper site root');
 
 $removeTree = function ($dir) use (&$removeTree) {
     if (!is_dir($dir)) {

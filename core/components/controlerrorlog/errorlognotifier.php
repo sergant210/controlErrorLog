@@ -13,14 +13,11 @@ class controlErrorLogNotifier
     protected $clock;
     protected $file;
     protected $email;
-    protected $subject;
-    protected $body;
-    protected $sender;
-    protected $siteName;
+    protected $message;
 
     /**
      * @param array $services cache, mail, filesystem, clock
-     * @param array $settings file, email, subject, body, sender, siteName
+     * @param array $settings file, email, message (celNotificationMessage)
      */
     public function __construct(array $services, array $settings)
     {
@@ -30,10 +27,7 @@ class controlErrorLogNotifier
         $this->clock = $services['clock'];
         $this->file = $settings['file'];
         $this->email = $settings['email'];
-        $this->subject = $settings['subject'];
-        $this->body = $settings['body'];
-        $this->sender = $settings['sender'];
-        $this->siteName = $settings['siteName'];
+        $this->message = $settings['message'];
     }
 
     /**
@@ -61,28 +55,30 @@ class controlErrorLogNotifier
         $siteName = (string)$modx->getOption('site_name');
         $sender = (string)$modx->getOption('emailsender');
         $email = (string)$modx->getOption('controlerrorlog.admin_email');
-        $subject = '';
-        $body = '';
+        $message = null;
         if ($email !== '') {
             $modx->lexicon->load('controlerrorlog:default');
-            $subject = (string)$modx->lexicon('errorlog_email_subject');
-            $body = (string)$modx->lexicon('errorlog_email_body', ['siteName' => $siteName]);
+            $message = new celNotificationMessage(
+                (string)$modx->lexicon('errorlog_email_subject'),
+                (string)$modx->lexicon('errorlog_email_body', ['siteName' => $siteName]),
+                $sender,
+                $siteName,
+                $email,
+                $sender
+            );
         }
 
         return new self([
             'cache' => $modx->getCacheManager(),
-            'mail' => new celModxMailAdapter($modx, function () use ($modx) {
+            'mail' => new celModxMailAdapter(function () use ($modx) {
                 return $modx->getService('mail', 'mail.modPHPMailer');
             }),
             'filesystem' => new celNativeFilesystem(),
-            'clock' => 'time',
+            'clock' => function () { return time(); },
         ], [
             'file' => $file,
             'email' => $email,
-            'subject' => $subject,
-            'body' => $body,
-            'sender' => $sender,
-            'siteName' => $siteName,
+            'message' => $message,
         ]);
     }
 
@@ -111,8 +107,7 @@ class controlErrorLogNotifier
         $result['new_hash'] = $hash;
 
         if (self::shouldNotify($old, $hash, $size)) {
-            $message = new celNotificationMessage($this->subject, $this->body, $this->sender, $this->siteName, $this->email, $this->sender);
-            if ($this->mail->send($message)) {
+            if ($this->mail->send($this->message)) {
                 $result['notified'] = true;
             } else {
                 $result['mail_error'] = $this->mail->error();
@@ -149,14 +144,12 @@ class celNotificationMessage
 
 class celModxMailAdapter
 {
-    protected $modx;
     protected $factory;
     protected $mail;
     protected $error = '';
 
-    public function __construct($modx, callable $factory)
+    public function __construct(callable $factory)
     {
-        $this->modx = $modx;
         $this->factory = $factory;
     }
 
@@ -175,10 +168,18 @@ class celModxMailAdapter
 
         $sent = $this->mail->send();
         if (!$sent) {
-            $this->error = (string)$this->modx->mail->mailer->ErrorInfo;
+            $this->error = $this->currentError();
         }
 
         return $sent;
+    }
+
+    /**
+     * @return string
+     */
+    protected function currentError()
+    {
+        return isset($this->mail->mailer->ErrorInfo) ? (string)$this->mail->mailer->ErrorInfo : '';
     }
 
     public function error()

@@ -30,12 +30,7 @@ if ($bootstrap === null) {
 require_once $bootstrap;
 
 try {
-    $startDirs = [];
-    if (!empty($_SERVER['DOCUMENT_ROOT'])) {
-        $startDirs[] = $_SERVER['DOCUMENT_ROOT'];
-    }
-    $startDirs[] = __DIR__;
-    $modx = celBootstrapModx($startDirs);
+    $modx = celBootstrapModx(celWebBootstrapStartDirs(__DIR__));
 } catch (RuntimeException $e) {
     celApiRespond(500, ['success' => false, 'message' => 'Server initialization error!']);
 }

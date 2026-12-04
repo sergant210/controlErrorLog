@@ -4,6 +4,23 @@
  * Locates the component bootstrap from the web entry points.
  */
 
+if (!function_exists('celWebBootstrapStartDirs')) {
+    /**
+     * @param string $dir
+     * @return array
+     */
+    function celWebBootstrapStartDirs($dir)
+    {
+        $dirs = [];
+        if (!empty($_SERVER['DOCUMENT_ROOT'])) {
+            $dirs[] = $_SERVER['DOCUMENT_ROOT'];
+        }
+        $dirs[] = $dir;
+
+        return $dirs;
+    }
+}
+
 if (!function_exists('celServerErrorResponse')) {
     function celServerErrorResponse()
     {

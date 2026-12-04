@@ -5,7 +5,7 @@
  *
  * Run: php tests/notifier-test.php
  */
-require_once __DIR__ . '/stubs.php';
+require_once __DIR__ . '/checker.php';
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/errorlognotifier.php';
 
 class celTestNotifierCache
@@ -102,10 +102,14 @@ $make = function ($old, $new, $size, $fail = false, $email = 'admin@example.com'
     ], [
         'file' => '/tmp/error.log',
         'email' => $email,
-        'subject' => 'Error log',
-        'body' => 'Site errors',
-        'sender' => 'sender@example.com',
-        'siteName' => 'Example',
+        'message' => $email === '' ? null : new celNotificationMessage(
+            'Error log',
+            'Site errors',
+            'sender@example.com',
+            'Example',
+            $email,
+            'sender@example.com'
+        ),
     ]);
 
     return [$notifier, $cache, $mail];

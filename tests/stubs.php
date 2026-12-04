@@ -11,28 +11,6 @@ if (!defined('MODX_CORE_PATH')) {
     define('MODX_CORE_PATH', '/site/core/');
 }
 
-/**
- * Shared assertion closure factory for the standalone tests.
- *
- * @param int $failures
- * @return callable
- */
-function celTestMakeChecker(&$failures)
-{
-    $failures = 0;
-
-    return function ($expected, $actual, $label) use (&$failures) {
-        if ($expected !== $actual) {
-            $failures++;
-            echo "not ok - {$label}\n";
-            echo '  expected: ' . var_export($expected, true) . "\n";
-            echo '  actual:   ' . var_export($actual, true) . "\n";
-        } else {
-            echo "ok - {$label}\n";
-        }
-    };
-}
-
 class xPDO
 {
     const OPT_CACHE_PATH = 'cache_path';

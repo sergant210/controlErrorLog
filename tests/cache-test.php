@@ -6,6 +6,7 @@
  * Run: php tests/cache-test.php
  */
 
+require_once __DIR__ . '/checker.php';
 require_once __DIR__ . '/stubs.php';
 
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/get.class.php';
@@ -55,17 +56,7 @@ $config = [
     'date_format' => '%Y-%m-%d',
 ];
 $cache = new celTestCacheManager();
-$failures = 0;
-$check = function ($expected, $actual, $label) use (&$failures) {
-    if ($expected !== $actual) {
-        $failures++;
-        echo "not ok - {$label}\n";
-        echo '  expected: ' . var_export($expected, true) . "\n";
-        echo '  actual:   ' . var_export($actual, true) . "\n";
-    } else {
-        echo "ok - {$label}\n";
-    }
-};
+$check = celTestMakeChecker($failures);
 
 $run = function (array $options, $language = 'en') use ($config, $cache, $templates) {
     $modx = new modX(array_merge($config, $options), null, $cache);

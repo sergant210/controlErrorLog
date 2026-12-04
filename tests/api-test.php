@@ -9,6 +9,8 @@
  * Run: php tests/api-test.php
  */
 
+require_once __DIR__ . '/checker.php';
+
 $root = dirname(__DIR__);
 $tmp = sys_get_temp_dir() . '/cel-api-test-' . getmypid();
 $core = $tmp . '/core/model/modx';
@@ -107,17 +109,7 @@ $cases = [
     'valid' => ['status' => 200, 'body' => ['success' => true, 'message' => '', 'object' => ['token' => 'server-secret']], 'label' => 'valid token reaches the processor'],
 ];
 
-$failures = 0;
-$check = function ($expected, $actual, $label) use (&$failures) {
-    if ($expected !== $actual) {
-        $failures++;
-        echo "not ok - {$label}\n";
-        echo '  expected: ' . var_export($expected, true) . "\n";
-        echo '  actual:   ' . var_export($actual, true) . "\n";
-    } else {
-        echo "ok - {$label}\n";
-    }
-};
+$check = celTestMakeChecker($failures);
 
 foreach ($cases as $case => $expectation) {
     $command = 'env'
