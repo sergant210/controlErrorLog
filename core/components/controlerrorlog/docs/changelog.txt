@@ -8,6 +8,7 @@ Changelog for controlErrorLog.
 - Clarified the email notification setup and the role of the control_frontend setting (#22).
 - Clarified that the log panel uses the global MODX date_format setting (#22).
 - Added an optional description for error log copies (#26).
+- Fixed the copy list for log targets that use a filepath prefix instead of a directory (#38).
 
 1.4.6-pl
 ==============

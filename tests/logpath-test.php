@@ -670,5 +670,208 @@ rmdir($backTmp . '/foo/bar');
 rmdir($backTmp . '/foo');
 rmdir($backTmp);
 
+// Prefix-style active target: only its own files must be listed (#38).
+$prefixTmp = sys_get_temp_dir() . '/cel-prefix-test-' . getmypid();
+mkdir($prefixTmp, 0777, true);
+$prefixModx = new modX(['cache_path' => $cachePath], [
+    'target' => 'FILE',
+    'options' => ['filepath' => $prefixTmp . '/cel-prefix-', 'filename' => 'main.log'],
+]);
+file_put_contents($prefixTmp . '/cel-prefix-main.log', "main\n");
+file_put_contents($prefixTmp . '/cel-prefix-copy.log', "copy\n");
+file_put_contents($prefixTmp . '/unrelated.log', "other\n");
+$prefixResponse = (new celSystemErrorLogGetFilesProcessor($prefixModx))->process();
+$prefixIds = [];
+foreach ($prefixResponse['object'] as $file) {
+    $prefixIds[] = $file['id'];
+}
+$check(2, count($prefixIds), 'prefix mode lists exactly the main log and its copy');
+$check(true, in_array('main.log', $prefixIds, true), 'prefix mode returns the main log id');
+$check(true, in_array('copy.log', $prefixIds, true), 'prefix mode strips the prefix from copy ids');
+$check(false, in_array('unrelated.log', $prefixIds, true), 'unrelated parent-directory logs are not listed');
+$check(false, in_array('cel-prefix-main.log', $prefixIds, true), 'the main log is not duplicated');
+$prefixPath = new celLogPathTestProcessor($prefixModx);
+foreach ($prefixIds as $id) {
+    $check($prefixTmp . '/cel-prefix-' . $id, $prefixPath->requested($id), 'prefix id resolves to its real file: ' . $id);
+    $check(false, strpos($id, $prefixTmp) !== false, 'prefix id does not leak the full path: ' . $id);
+}
+$prefixClear = (new controlErrorLogClearProcessor($prefixModx, ['file' => 'main.log']))->process();
+$check(true, file_exists($prefixTmp . '/cel-prefix-main.log'), 'prefix main log is not deleted when cleared');
+$check('', file_get_contents($prefixTmp . '/cel-prefix-main.log'), 'prefix main log is emptied');
+$prefixCopy = (new controlErrorLogCopyProcessor($prefixModx, ['name' => 'Named']))->process();
+$check(
+    true,
+    strpos($prefixCopy['object']['file'], 'main_') === 0,
+    'copy id is relative to the prefix'
+);
+$check(
+    true,
+    file_exists($prefixTmp . '/cel-prefix-' . $prefixCopy['object']['file']),
+    'copy is created inside the prefix location'
+);
+foreach (glob($prefixTmp . '/*') as $file) {
+    unlink($file);
+}
+rmdir($prefixTmp);
+
+// Configured filenames are normalized before building ids (#38 review).
+$normTmp = sys_get_temp_dir() . '/cel-normalized-name-test-' . getmypid();
+mkdir($normTmp . '/foo', 0777, true);
+$normModx = new modX([
+    'cache_path' => $cachePath,
+    'error_log_filepath' => $normTmp . '/',
+    'error_log_filename' => 'foo\\bar.log',
+]);
+file_put_contents($normTmp . '/foo/bar.log', "main\n");
+file_put_contents($normTmp . '/foo/copy.log', "copy\n");
+file_put_contents($normTmp . '/unrelated.log', "other\n");
+$normIds = [];
+foreach ((new celSystemErrorLogGetFilesProcessor($normModx))->process()['object'] as $file) {
+    $normIds[] = $file['id'];
+}
+$check(true, in_array('foo/bar.log', $normIds, true), 'normalized subdirectory id is used for the main log');
+$check(true, in_array('foo/copy.log', $normIds, true), 'copy keeps the normalized subdirectory');
+$check(false, in_array('bar.log', $normIds, true), 'no duplicate id for the main log');
+$check(false, in_array('foo\\bar.log', $normIds, true), 'raw backslash id is not returned');
+$check(false, in_array('unrelated.log', $normIds, true), 'unrelated root log is not listed');
+foreach (glob($normTmp . '/foo/*') as $file) {
+    unlink($file);
+}
+foreach (glob($normTmp . '/*') as $file) {
+    if (is_file($file)) {
+        unlink($file);
+    }
+}
+rmdir($normTmp . '/foo');
+rmdir($normTmp);
+
+$dotTmp = sys_get_temp_dir() . '/cel-dot-name-test-' . getmypid();
+mkdir($dotTmp, 0777, true);
+$dotModx = new modX([
+    'cache_path' => $cachePath,
+    'error_log_filepath' => $dotTmp . '/',
+    'error_log_filename' => './error.log',
+]);
+file_put_contents($dotTmp . '/error.log', "dot\n");
+$dotIds = [];
+foreach ((new celSystemErrorLogGetFilesProcessor($dotModx))->process()['object'] as $file) {
+    $dotIds[] = $file['id'];
+}
+$check(['error.log'], $dotIds, './ segments do not create a duplicate id');
+unlink($dotTmp . '/error.log');
+rmdir($dotTmp);
+
+// A filepath with a trailing separator is a directory, not a prefix.
+$dirTmp = sys_get_temp_dir() . '/cel-dir-target-test-' . getmypid();
+mkdir($dirTmp . '/logs', 0777, true);
+$dirModx = new modX(['cache_path' => $cachePath], [
+    'target' => 'FILE',
+    'options' => ['filepath' => $dirTmp . '/logs/', 'filename' => 'error.log'],
+]);
+file_put_contents($dirTmp . '/logs/error.log', "main\n");
+file_put_contents($dirTmp . '/logs/copy.log', "copy\n");
+file_put_contents($dirTmp . '/outside.log', "other\n");
+$dirIds = [];
+foreach ((new celSystemErrorLogGetFilesProcessor($dirModx))->process()['object'] as $file) {
+    $dirIds[] = $file['id'];
+}
+$check(true, in_array('error.log', $dirIds, true), 'directory-style target lists the main log by basename');
+$check(true, in_array('copy.log', $dirIds, true), 'directory-style target lists copies');
+$check(false, in_array('outside.log', $dirIds, true), 'directory-style target does not list parent files');
+foreach (glob($dirTmp . '/logs/*') as $file) {
+    unlink($file);
+}
+unlink($dirTmp . '/outside.log');
+rmdir($dirTmp . '/logs');
+rmdir($dirTmp);
+
+// Prefix plus a subdirectory in the filename is also a directory-style location.
+$subTmp = sys_get_temp_dir() . '/cel-prefix-subdir-test-' . getmypid();
+mkdir($subTmp . '/cel-archive', 0777, true);
+$subModx = new modX(['cache_path' => $cachePath], [
+    'target' => 'FILE',
+    'options' => ['filepath' => $subTmp . '/cel-', 'filename' => 'archive/main.log'],
+]);
+file_put_contents($subTmp . '/cel-archive/main.log', "main\n");
+file_put_contents($subTmp . '/cel-archive/copy.log', "copy\n");
+$subIds = [];
+foreach ((new celSystemErrorLogGetFilesProcessor($subModx))->process()['object'] as $file) {
+    $subIds[] = $file['id'];
+}
+$check(true, in_array('archive/main.log', $subIds, true), 'prefix with subdir filename lists the main log');
+$check(true, in_array('archive/copy.log', $subIds, true), 'prefix with subdir filename lists copies');
+foreach (glob($subTmp . '/cel-archive/*') as $file) {
+    unlink($file);
+}
+rmdir($subTmp . '/cel-archive');
+rmdir($subTmp);
+
+// Extra edge cases from code review: separators, unsafe ids, consumers (#38).
+$edgeTmp = sys_get_temp_dir() . '/cel-edge-test-' . getmypid();
+mkdir($edgeTmp, 0777, true);
+
+$backModx = new modX(['cache_path' => $cachePath], [
+    'target' => 'FILE',
+    'options' => ['filepath' => $edgeTmp . '/cel\\', 'filename' => 'main.log'],
+]);
+file_put_contents($edgeTmp . '/cel\\main.log', "back\n");
+file_put_contents($edgeTmp . '/unrelated.log', "other\n");
+$backIds = [];
+foreach ((new celSystemErrorLogGetFilesProcessor($backModx))->process()['object'] as $file) {
+    $backIds[] = $file['id'];
+}
+$check(['main.log'], $backIds, 'trailing backslash prefix stays in prefix mode on Unix');
+$check(
+    $edgeTmp . '/cel\\main.log',
+    (new celLogPathTestProcessor($backModx))->requested('main.log'),
+    'trailing backslash prefix id resolves back to the file'
+);
+
+$unsafeModx = new modX(['cache_path' => $cachePath], [
+    'target' => 'FILE',
+    'options' => ['filepath' => $edgeTmp . '/cel-', 'filename' => 'safe.log'],
+]);
+file_put_contents($edgeTmp . '/cel-safe.log', "safe\n");
+file_put_contents($edgeTmp . '/cel-foo\\bar.log', "unsafe\n");
+$unsafeIds = [];
+foreach ((new celSystemErrorLogGetFilesProcessor($unsafeModx))->process()['object'] as $file) {
+    $unsafeIds[] = $file['id'];
+}
+$check(false, in_array('foo\\bar.log', $unsafeIds, true), 'unsafe file name is skipped by listFiles');
+$check(true, count($unsafeIds) === count(array_unique($unsafeIds)), 'all returned ids are unique');
+foreach ($unsafeIds as $id) {
+    $check(true, is_file((new celLogPathTestProcessor($unsafeModx))->requested($id)), 'unsafe case id round-trips: ' . $id);
+}
+
+$getModx = new modX([
+    'cache_path' => $cachePath,
+    'controlerrorlog.format_output' => false,
+], [
+    'target' => 'FILE',
+    'options' => ['filepath' => $edgeTmp . '/get-', 'filename' => 'main.log'],
+]);
+file_put_contents($edgeTmp . '/get-main.log', "line\n");
+$getResponse = (new controlErrorLogGetProcessor($getModx))->process();
+$check('get-main.log', $getResponse['object']['name'], 'mgr/get reads the prefixed physical file');
+$check("line\n", $getResponse['object']['log'], 'mgr/get reads the prefixed log');
+
+$noDeleteModx = new modX([
+    'cache_path' => $cachePath,
+    'controlerrorlog.allow_copy_deletion' => false,
+], [
+    'target' => 'FILE',
+    'options' => ['filepath' => $edgeTmp . '/keep-', 'filename' => 'main.log'],
+]);
+file_put_contents($edgeTmp . '/keep-main.log', "main\n");
+file_put_contents($edgeTmp . '/keep-copy.log', "copy\n");
+(new controlErrorLogClearProcessor($noDeleteModx, ['file' => 'copy.log']))->process();
+$check(true, file_exists($edgeTmp . '/keep-copy.log'), 'prefix copy is not deleted when deletion is disabled');
+$check('', file_get_contents($edgeTmp . '/keep-copy.log'), 'prefix copy is cleared instead');
+
+foreach (glob($edgeTmp . '/*') as $file) {
+    unlink($file);
+}
+rmdir($edgeTmp);
+
 echo $failures ? "\n{$failures} test(s) failed.\n" : "\nAll tests passed.\n";
 exit($failures ? 1 : 0);
