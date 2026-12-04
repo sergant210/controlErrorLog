@@ -80,6 +80,10 @@ function createContext() {
         }
     };
     sandbox.window = sandbox;
+    sandbox.__counts = {domListeners: 0, extReady: 0, intervals: 0};
+    sandbox.document.addEventListener = function () { sandbox.__counts.domListeners++; };
+    sandbox.Ext.onReady = function () { sandbox.__counts.extReady++; };
+    sandbox.setInterval = function () { sandbox.__counts.intervals++; };
 
     return vm.createContext(sandbox);
 }
@@ -94,7 +98,7 @@ function execute(context, code, filename) {
 }
 
 const managerInline = 'window.controlErrorLog = window.controlErrorLog || {}; window.controlErrorLog.config = {name: "cfg", log_file: "/custom/site_errors.log", log_filename: "site_errors.log"};';
-const webInline = 'window.controlErrorLog = window.controlErrorLog || {}; Object.assign(window.controlErrorLog, {token: "tok", config: {format_output: true, last: 7}, connectorUrl: "/connector.php"});';
+const webInline = 'window.controlErrorLog = window.controlErrorLog || {}; Object.assign(window.controlErrorLog, {token: "tok", config: {format_output: true, last: 7}, connectorUrl: "/connector.php", tooLarge: false, empty: false});';
 
 function managerCase(inlineFirst) {
     const label = inlineFirst ? 'manager: inline config before script' : 'manager: inline config after script';
@@ -157,6 +161,10 @@ function webCase(inlineFirst) {
         !!context.controlErrorLog && context.controlErrorLog.config.format_output === true && context.controlErrorLog.config.last === 7,
         label + ' - config fields survived Object.assign'
     );
+    check(
+        !!context.controlErrorLog && context.controlErrorLog.tooLarge === false && context.controlErrorLog.empty === false,
+        label + ' - tooLarge and empty stay booleans'
+    );
 }
 
 function noInlineCase(name, script, methods) {
@@ -174,8 +182,10 @@ function noInlineCase(name, script, methods) {
 function doubleLoadCase(name, script) {
     const context = createContext();
     const first = execute(context, script, 'script.js');
+    const afterFirst = JSON.stringify(context.__counts);
     const second = execute(context, script, 'script.js');
     check(!first && !second, name + ' - can be loaded twice' + ((first || second) ? ': ' + ((first || second).message) : ''));
+    check(JSON.stringify(context.__counts) === afterFirst, name + ' - no duplicated listeners or timers');
 }
 
 check(
@@ -187,6 +197,17 @@ check(
     'plugin: frontend inline merges into the global instead of replacing it'
 );
 check(!/let\s+controlErrorLog\s*=/.test(pluginSource), 'plugin: no let controlErrorLog declaration');
+check(!/\bvar\b/.test(managerScript) && !/\bvar\b/.test(webScript), 'JS files use only let/const, no var');
+check(/this\.config = config/.test(managerScript), 'manager: constructor stores the passed config');
+check(/__mgrBootstrapped/.test(managerScript) && /__webBootstrapped/.test(webScript), 'both scripts have bootstrap guards');
+check(
+    /JSON_HEX_TAG \| JSON_HEX_APOS \| JSON_HEX_QUOT \| JSON_HEX_AMP/.test(pluginSource),
+    'plugin: inline JSON is encoded with escaping flags'
+);
+check(
+    /\$configJson === false \? '\{\}' : \$configJson/.test(pluginSource) && /\$inlineJson === false \? '\{\}' : \$inlineJson/.test(pluginSource),
+    'plugin: invalid UTF-8 JSON falls back to an empty object'
+);
 
 managerCase(true);
 managerCase(false);

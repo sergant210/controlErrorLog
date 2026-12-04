@@ -1,6 +1,9 @@
-window.controlErrorLog = window.controlErrorLog || {};
+(function () {
+	window.controlErrorLog = window.controlErrorLog || {};
+	if (window.controlErrorLog.__webBootstrapped) return;
+	window.controlErrorLog.__webBootstrapped = true;
 
-var logErrorPanel = document.getElementById('side-panel-wrapper');
+	const logErrorPanel = document.getElementById('side-panel-wrapper');
 document.getElementById('side-button-open').addEventListener("click", () => {
 	logErrorPanel.classList.toggle('expanded');
 });
@@ -21,8 +24,8 @@ document.getElementById('side-button-clear').addEventListener("click", () => {
 	}
 });
 
-var logErrorPanelBody = document.querySelector('#side-panel-wrapper .side-panel-body');
-var logErrorPanelFooter = document.querySelector('#side-panel-wrapper .side-panel-footer');
+const logErrorPanelBody = document.querySelector('#side-panel-wrapper .side-panel-body');
+const logErrorPanelFooter = document.querySelector('#side-panel-wrapper .side-panel-footer');
 
 controlErrorLog.toggle = function(elem) {
 	let messageElem = elem.closest('tr').nextElementSibling;
@@ -133,3 +136,4 @@ controlErrorLog.request = function request(action) {
 document.addEventListener("DOMContentLoaded", () => {
 	controlErrorLog.request('web/get');
 });
+}());

@@ -1,7 +1,9 @@
 /* Main object */
-window.controlErrorLog = window.controlErrorLog || {};
+(function () {
+	window.controlErrorLog = window.controlErrorLog || {};
+	if (window.controlErrorLog.__mgrBootstrapped) return;
 
-var ControlErrorLog = function (config) {
+	const ControlErrorLog = function (config) {
 	config = config || {};
 	this.config = config;
 	ControlErrorLog.superclass.constructor.call(this, config);
@@ -355,9 +357,10 @@ Ext.extend(ControlErrorLog, Ext.Component, {
 });
 // Ext.reg('control-errorlog', controlErrorLog);
 (function () {
-	var config = window.controlErrorLog.config || {};
+	const config = window.controlErrorLog.config || {};
 	window.controlErrorLog = new ControlErrorLog(config);
 	window.controlErrorLog.config = config;
+	window.controlErrorLog.__mgrBootstrapped = true;
 }());
 
 /* Combo */
@@ -398,3 +401,4 @@ Ext.onReady(function() {
 		}
 	}
 });
+}());

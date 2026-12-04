@@ -18,7 +18,9 @@ switch ($modx->event->name) {
             $response = $modx->runProcessor('mgr/get', ['includeContent' => false], ['processors_path' => $path]);
             $resObj = $response->getObject();
             $jsonFlags = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP;
-            $_html = "<script>window.controlErrorLog = window.controlErrorLog || {}; window.controlErrorLog.config = " . json_encode($resObj, $jsonFlags) . ";</script>";
+            $configJson = json_encode($resObj, $jsonFlags);
+            $configJson = $configJson === false ? '{}' : $configJson;
+            $_html = "<script>window.controlErrorLog = window.controlErrorLog || {}; window.controlErrorLog.config = " . $configJson . ";</script>";
             $modx->controller->addHtml($_html);
         }
         break;
@@ -48,14 +50,15 @@ switch ($modx->event->name) {
                 'config' => $rObject['config'],
                 'collapsed' => false,
                 'connectorUrl' => $connectorUrl,
-                'tooLarge' => $rObject['tooLarge'] ? 'true' : 'false',
+                'tooLarge' => (bool)$rObject['tooLarge'],
                 'size' => $rObject['size'],
-                'empty' => $rObject['empty'] ? 'true' : 'false',
+                'empty' => (bool)$rObject['empty'],
                 'log' => $rObject['log'],
                 'messages_count' => $rObject['messages_count'],
             ];
-            $jsonFlags = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP;
-            $_html = "<script>\r\n\twindow.controlErrorLog = window.controlErrorLog || {};\r\n\tObject.assign(window.controlErrorLog, " . json_encode($inlineConfig, $jsonFlags) . ");\r\n</script>";
+            $inlineJson = json_encode($inlineConfig, $jsonFlags);
+            $inlineJson = $inlineJson === false ? '{}' : $inlineJson;
+            $_html = "<script>\r\n\twindow.controlErrorLog = window.controlErrorLog || {};\r\n\tObject.assign(window.controlErrorLog, " . $inlineJson . ");\r\n</script>";
             $modx->regClientStartupHTMLBlock($_html);
         }
         break;
