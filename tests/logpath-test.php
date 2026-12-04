@@ -22,23 +22,33 @@ class xPDOCacheManager
 
 class celTestCacheManager
 {
+    public $calls = ['writeFile' => 0, 'delete' => 0, 'set' => 0, 'get' => 0];
+
     public function writeFile($file, $content)
     {
+        $this->calls['writeFile']++;
+
         return file_put_contents($file, $content) !== false;
     }
 
     public function delete($key)
     {
+        $this->calls['delete']++;
+
         return true;
     }
 
     public function set($key, $value, $ttl = 0)
     {
+        $this->calls['set']++;
+
         return true;
     }
 
     public function get($key)
     {
+        $this->calls['get']++;
+
         return null;
     }
 }
@@ -210,6 +220,40 @@ class celLogPathTestProcessor extends controlErrorLogProcessor
     public function requested($file)
     {
         return $this->getRequestedLogFile($file);
+    }
+}
+
+class celGetSpyProcessor extends controlErrorLogGetProcessor
+{
+    public $calls = [];
+
+    protected function getFromCache()
+    {
+        $this->calls[] = 'getFromCache';
+
+        return '';
+    }
+
+    protected function getLastLines($lastLines)
+    {
+        $this->calls[] = 'getLastLines';
+
+        return 'last lines';
+    }
+
+    protected function readFile($path)
+    {
+        $this->calls[] = 'readFile';
+        if (false) {
+            yield '';
+        }
+    }
+
+    protected function render(array $data, $cacheable = true)
+    {
+        $this->calls[] = 'render';
+
+        return 'rendered log';
     }
 }
 
@@ -872,6 +916,56 @@ foreach (glob($edgeTmp . '/*') as $file) {
     unlink($file);
 }
 rmdir($edgeTmp);
+
+// Config-only bootstrap must not read, render or cache the log (#39).
+$bootTmp = sys_get_temp_dir() . '/cel-bootstrap-test-' . getmypid();
+mkdir($bootTmp, 0777, true);
+$bootConfig = [
+    'cache_path' => $cachePath,
+    'error_log_filepath' => $bootTmp . '/',
+    'error_log_filename' => 'error.log',
+    'controlerrorlog.cache_table' => true,
+    'controlerrorlog.format_output' => true,
+];
+$bootLog = $bootTmp . '/error.log';
+file_put_contents($bootLog, "line one\nline two\n");
+
+$configModx = new modX($bootConfig);
+$configSpy = new celGetSpyProcessor($configModx, ['includeContent' => false]);
+$configResponse = $configSpy->process();
+$check([], $configSpy->calls, 'config-only request never reads, parses or renders the log');
+$check([0, 0, 0, 0], array_values($configModx->cacheManager->calls), 'config-only request never touches the cache');
+$check('', $configResponse['object']['log'], 'config-only response has no log content');
+$check(0, $configResponse['object']['messages_count'], 'config-only response has no message count');
+$check(false, $configResponse['object']['from_cache'], 'config-only response is not from cache');
+$check('error.log', $configResponse['object']['name'], 'config-only response keeps the log name');
+$check('error.log', $configResponse['object']['log_filename'], 'config-only response keeps log_filename');
+$check(true, $configResponse['object']['allow_copy_deletion'], 'config-only response keeps copy permissions');
+$check(true, strpos($configResponse['object']['tpl'], '<table') !== false, 'config-only response keeps the empty template');
+$check(false, $configResponse['object']['empty'], 'config-only response reports a non-empty log');
+$check(true, strpos($configResponse['object']['connector_url'], 'connector.php') !== false, 'config-only response keeps the connector URL');
+
+$contentModx = new modX($bootConfig);
+$contentSpy = new celGetSpyProcessor($contentModx, ['includeContent' => true]);
+$contentResponse = $contentSpy->process();
+$check(
+    true,
+    in_array('getFromCache', $contentSpy->calls, true)
+        && in_array('readFile', $contentSpy->calls, true)
+        && in_array('render', $contentSpy->calls, true),
+    'full request still reads and renders the log'
+);
+$check('rendered log', $contentResponse['object']['log'], 'full request keeps rendered content');
+
+file_put_contents($bootLog, '');
+$emptyModx = new modX($bootConfig);
+$emptySpy = new celGetSpyProcessor($emptyModx, ['includeContent' => false]);
+$emptyResponse = $emptySpy->process();
+$check([], $emptySpy->calls, 'empty config-only request still skips reading');
+$check('0Kb', $emptyResponse['object']['size'], 'empty log has zero size');
+$check(true, $emptyResponse['object']['empty'], 'empty log is reported as empty');
+unlink($bootLog);
+rmdir($bootTmp);
 
 echo $failures ? "\n{$failures} test(s) failed.\n" : "\nAll tests passed.\n";
 exit($failures ? 1 : 0);
