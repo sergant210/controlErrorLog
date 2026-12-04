@@ -1,6 +1,6 @@
 window.controlErrorLog = window.controlErrorLog || {};
 
-const logErrorPanel = document.getElementById('side-panel-wrapper');
+var logErrorPanel = document.getElementById('side-panel-wrapper');
 document.getElementById('side-button-open').addEventListener("click", () => {
 	logErrorPanel.classList.toggle('expanded');
 });
@@ -21,10 +21,9 @@ document.getElementById('side-button-clear').addEventListener("click", () => {
 	}
 });
 
-const logErrorPanelBody = document.querySelector('#side-panel-wrapper .side-panel-body');
-const logErrorPanelFooter = document.querySelector('#side-panel-wrapper .side-panel-footer');
+var logErrorPanelBody = document.querySelector('#side-panel-wrapper .side-panel-body');
+var logErrorPanelFooter = document.querySelector('#side-panel-wrapper .side-panel-footer');
 
-window.controlErrorLog = window.controlErrorLog || {};
 controlErrorLog.toggle = function(elem) {
 	let messageElem = elem.closest('tr').nextElementSibling;
 	if (messageElem) {
