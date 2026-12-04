@@ -73,28 +73,39 @@ if (!class_exists('celLogLocation')) {
             return rtrim($path, '/\\') . DIRECTORY_SEPARATOR;
         }
 
+        /** Normalise a relative log name: separators and traversal segments. */
+        protected function normalizeName($value)
+        {
+            if (!is_scalar($value)) {
+                return '';
+            }
+            $segments = [];
+            foreach (explode('/', str_replace('\\', '/', (string)$value)) as $segment) {
+                if ($segment === '' || $segment === '.' || $segment === '..') {
+                    continue;
+                }
+                $segments[] = $segment;
+            }
+
+            return implode('/', $segments);
+        }
+
         protected function resolveFilename()
         {
             $options = celGetLogTargetOptions($this->modx);
             if (isset($options['filename']) && is_scalar($options['filename']) && $options['filename'] !== '') {
-                $filename = str_replace('\\', '/', (string)$options['filename']);
-                $segments = [];
-                foreach (explode('/', $filename) as $segment) {
-                    if ($segment === '' || $segment === '.' || $segment === '..') {
-                        continue;
-                    }
-                    $segments[] = $segment;
-                }
+                $filename = $this->normalizeName($options['filename']);
 
-                return implode('/', $segments);
+                return $filename === '' ? 'error.log' : $filename;
             }
 
             $filename = $this->modx->getOption('error_log_filename', null, 'error.log');
             if (!is_scalar($filename) || empty($filename)) {
                 return 'error.log';
             }
+            $filename = $this->normalizeName($filename);
 
-            return (string)$filename;
+            return $filename === '' ? 'error.log' : $filename;
         }
 
         /** @return string */
@@ -206,7 +217,9 @@ if (!class_exists('celLogLocation')) {
         /** List the main log and its copies as id/name pairs. */
         public function listFiles()
         {
-            $files = [['id' => $this->filename, 'name' => basename(str_replace('\\', '/', $this->filename))]];
+            $mainPath = str_replace('\\', '/', $this->mainPath());
+        $mainId = $this->relativeName($mainPath);
+        $files = [['id' => $mainId, 'name' => basename($mainPath)]];
             $directory = $this->directory();
             if (!is_dir($directory) || !is_readable($directory)) {
                 return $files;
@@ -229,7 +242,7 @@ if (!class_exists('celLogLocation')) {
                     } else {
                         $relative = $base . $name;
                     }
-                    if ($relative === '' || $relative === $this->filename) {
+                    if ($relative === '' || str_replace('\\', '/', $fileInfo->getPathname()) === $mainPath) {
                         continue;
                     }
                     $files[] = ['id' => $relative, 'name' => basename($relative)];

@@ -26,7 +26,8 @@ class controlErrorLogClearProcessor extends controlErrorLogProcessor
         $isDeleted = false;
 
         if (file_exists($file)) {
-            if ($this->modx->getOption('controlerrorlog.allow_copy_deletion', null, true) && basename($file) !== basename($this->getLogFilename())) {
+            if ($this->modx->getOption('controlerrorlog.allow_copy_deletion', null, true)
+                && $file !== celGetLocation($this->modx)->mainPath()) {
                 $success = unlink($file);
                 $isDeleted = true;
             } else {
