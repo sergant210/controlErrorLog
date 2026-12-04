@@ -43,9 +43,9 @@ $tmp = array(
         'value' => true,
         'area' => 'controlerrorlog.main',
     ),
-    'date_format' => array(
-        'xtype' => 'textfield',
-        'value' => '%Y-%m-%d',
+    'cache_table' => array(
+        'xtype' => 'combo-boolean',
+        'value' => false,
         'area' => 'controlerrorlog.main',
     ),
     'css_file' => array(

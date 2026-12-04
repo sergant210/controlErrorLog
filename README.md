@@ -23,15 +23,17 @@ It's very useful in development mode. It's available only for users authenticate
 * **admin_email** - Address that receives cron email notifications when the error log changes. If empty, notifications are disabled.
 * **allow_copy_deletion** - Allow to delete copies of the error log instead of clearing them.
 * **auto_refresh** - Check the state of the error log with the specified frequency.
+* **cache_table** - Cache the rendered log; the cache is invalidated when the log file, template, date format, language or output format changes.
 * **control_frontend** - If true, adds the log panel to the frontend for users authenticated in the manager and the current context who have the "error_log_view" permission. Does not affect cron email notifications.
-* **date_format** - Legacy setting; the log panel uses the global MODX **date_format** setting (strftime style).
 * **format_output** - Displays error log in formatted form.
 * **last_lines** - Displays the specified number of last lines when the error log is too large to display.   
 * **refresh_freq** - Error log refresh frequency in seconds. By default, set to 60 seconds.
 * **tpl** - Smarty template for displaying messages from the error log.
 * **css_file** - URL of a css file for the frontend.
 * **js_file** - URL of a javascript file for the frontend.
-  
+
+The log panel uses the global MODX **date_format** setting (strftime style). The obsolete `controlerrorlog.date_format` setting has been removed.
+
 ## Cron task
 Use the script *core/components/controlerrorlog/cron/checkerrorlog.php* to check the error log for new errors. Set **admin_email** first; the cron script does not use **control_frontend** or **enable**.
 

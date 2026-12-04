@@ -89,9 +89,16 @@ class celTestOptions implements ArrayAccess
 
 class celTestLexicon
 {
+    public $language = 'en';
+
     public function load($topic)
     {
         return true;
+    }
+
+    public function translate($key)
+    {
+        return $this->language . ':' . $key;
     }
 }
 
@@ -162,6 +169,11 @@ class modX
     public function getCacheManager()
     {
         return $this->cacheManager;
+    }
+
+    public function lexicon($key, array $params = [])
+    {
+        return $this->lexicon->translate($key);
     }
 
     public $processorCalls = [];
@@ -292,7 +304,7 @@ class celGetSpyProcessor extends controlErrorLogGetProcessor
         }
     }
 
-    protected function render(array $data, $cacheable = true)
+    protected function render(array $data)
     {
         $this->calls[] = 'render';
 

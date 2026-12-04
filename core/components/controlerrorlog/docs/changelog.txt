@@ -13,6 +13,8 @@ Changelog for controlErrorLog.
 - Fixed undefined JSON flags when building the frontend inline config (#45).
 - Skipped log reading and rendering for config-only manager and frontend requests (#39).
 - Fixed a token validation TypeError on the public API endpoint (#40).
+- Invalidated the rendered log cache when the template, date format, language or output format changes; registered and documented the cache_table setting (#41).
+- Removed the obsolete controlerrorlog.date_format system setting; the log panel uses the global MODX date_format setting. Delete any leftover setting record on upgrade (#41).
 
 1.4.6-pl
 ==============

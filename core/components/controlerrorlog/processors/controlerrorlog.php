@@ -8,6 +8,8 @@ include_once dirname(__DIR__) . '/token.php';
 
 abstract class controlErrorLogProcessor extends modProcessor
 {
+    const CACHE_KEY = 'errorlog';
+
     protected function checkToken()
     {
         $secret = isset($_SESSION['controlerrorlog']['token']) ? $_SESSION['controlerrorlog']['token'] : null;
@@ -23,6 +25,24 @@ abstract class controlErrorLogProcessor extends modProcessor
     protected function tokenMatches($secret, $candidate)
     {
         return controlErrorLogTokenGuard::matches($secret, $candidate);
+    }
+
+    /**
+     * @return bool
+     */
+    protected function isCacheEnabled()
+    {
+        return (bool)$this->modx->getOption('controlerrorlog.cache_table', null, false);
+    }
+
+    /**
+     * Cache manager accessor; subclasses can inject a test double here.
+     *
+     * @return mixed
+     */
+    protected function getCacheManager()
+    {
+        return $this->modx->getCacheManager();
     }
 
     protected function getLogFilename()

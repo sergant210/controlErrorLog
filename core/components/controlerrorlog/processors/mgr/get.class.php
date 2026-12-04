@@ -18,6 +18,8 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
     protected $fromCache = false;
     /** @var string */
     protected $compileDir;
+    /** @var string|null */
+    protected $fileHash;
 
     public function checkPermissions()
     {
@@ -97,7 +99,7 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
      */
     protected function getContent($file)
     {
-        if ($this->modx->getOption('controlerrorlog.cache_table', null, false) && $content = $this->getFromCache()) {
+        if ($this->isCacheEnabled() && $content = $this->getFromCache()) {
             return $content;
         }
         $generator = $this->readFile($file);
@@ -124,7 +126,10 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
             $messages[] = $logMessage;
         }
 
-        return $this->render($messages);
+        $content = $this->render($messages);
+        $this->storeCache($content);
+
+        return $content;
     }
 
     /**
@@ -132,33 +137,50 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
      */
     protected function getFromCache()
     {
-        $content = '';
-        if (($data = $this->modx->getCacheManager()->get('errorlog')) && file_exists($this->file)) {
-            $hashFile = md5_file($this->file);
-            if ($data['hash'] === $hashFile) {
-                $this->fromCache = true;
-                $this->count = $data['count'];
-                return $data['content'];
-            }
+        if (!$this->isCacheEnabled() || !file_exists($this->file)) {
+            return '';
         }
-        return $content;
+        $data = $this->getCacheManager()->get(self::CACHE_KEY);
+        if (!is_array($data) || !isset($data['signature']) || $data['signature'] !== $this->getCacheSignature()) {
+            return '';
+        }
+        $this->fromCache = true;
+        $this->count = isset($data['count']) ? (int)$data['count'] : 0;
+
+        return isset($data['content']) ? $data['content'] : '';
     }
 
     /**
-     * @param array $data
-     * @param bool $cacheable
      * @return string
-     * @throws \SmartyException
      */
-    protected function render(array $data, $cacheable = true)
+    protected function getTemplateName()
     {
-        $templatePath = dirname(dirname(__DIR__)) . DIRECTORY_SEPARATOR . 'templates' . DIRECTORY_SEPARATOR;
-        $smarty = class_exists(Smarty::class) ? new Smarty : $this->modx->getService('smarty', 'smarty.modSmarty');
-        $compileDir = $smarty->getCompileDir();
-        $smarty->setCompileDir($this->compileDir);
-        $tpl = $this->modx->getOption('controlerrorlog.tpl', null, 'error_table.tpl', true);
+        return $this->modx->getOption('controlerrorlog.tpl', null, 'error_table.tpl', true);
+    }
 
-        $lexicon = [
+    /**
+     * @param string $tpl
+     * @return string
+     */
+    protected function getTemplatePath($tpl)
+    {
+        return dirname(dirname(__DIR__)) . DIRECTORY_SEPARATOR . 'templates' . DIRECTORY_SEPARATOR . $tpl;
+    }
+
+    /**
+     * @return string
+     */
+    protected function getDateFormat()
+    {
+        return $this->modx->getOption('date_format', null, '%d.%m.%Y', true);
+    }
+
+    /**
+     * @return array
+     */
+    protected function getLexiconStrings()
+    {
+        return [
             'date' => $this->modx->lexicon('errorlog_date'),
             'time' => $this->modx->lexicon('errorlog_time'),
             'type' => $this->modx->lexicon('errorlog_type'),
@@ -166,21 +188,78 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
             'file' => $this->modx->lexicon('errorlog_file'),
             'line' => $this->modx->lexicon('errorlog_line'),
         ];
+    }
 
-        if (file_exists($templatePath . $tpl)) {
+    /**
+     * @return string
+     */
+    protected function getFileHash()
+    {
+        if ($this->fileHash === null) {
+            $this->fileHash = md5_file($this->file);
+        }
+
+        return $this->fileHash;
+    }
+
+    /**
+     * Signature of every input that affects the rendered HTML.
+     *
+     * @return string
+     */
+    protected function getCacheSignature()
+    {
+        $tpl = $this->getTemplateName();
+        $templatePath = $this->getTemplatePath($tpl);
+
+        return md5(serialize([
+            'file' => $this->getFileHash(),
+            'tpl' => $tpl,
+            'template' => file_exists($templatePath) ? md5_file($templatePath) : '',
+            'date_format' => $this->getDateFormat(),
+            'lexicon' => $this->getLexiconStrings(),
+            'format_output' => (bool)$this->modx->getOption('controlerrorlog.format_output', null, true),
+        ]));
+    }
+
+    /**
+     * @param string $content
+     */
+    protected function storeCache($content)
+    {
+        if (!$this->isCacheEnabled() || !file_exists($this->file)) {
+            return;
+        }
+        $this->getCacheManager()->set(self::CACHE_KEY, [
+            'signature' => $this->getCacheSignature(),
+            'hash' => $this->getFileHash(),
+            'count' => $this->count,
+            'content' => $content,
+        ]);
+    }
+
+    /**
+     * @param array $data
+     * @return string
+     * @throws \SmartyException
+     */
+    protected function render(array $data)
+    {
+        $tpl = $this->getTemplateName();
+        $templatePath = $this->getTemplatePath($tpl);
+        $smarty = class_exists(Smarty::class) ? new Smarty : $this->modx->getService('smarty', 'smarty.modSmarty');
+        $compileDir = $smarty->getCompileDir();
+        $smarty->setCompileDir($this->compileDir);
+        $content = '';
+
+        if (file_exists($templatePath)) {
             $smarty->assign('messages', $data);
             $smarty->assign('defExists', $this->defExists);
-            $smarty->assign('lexicon', $lexicon);
-            $smarty->assign('dateFormat', $this->modx->getOption('date_format', null, '%d.%m.%Y', true));
+            $smarty->assign('lexicon', $this->getLexiconStrings());
+            $smarty->assign('dateFormat', $this->getDateFormat());
             $smarty->assign('fromCache', $this->fromCache);
 
-            $content = $smarty->fetch($templatePath . $tpl);
-
-            if ($this->modx->getOption('controlerrorlog.cache_table', null, false) && $cacheable && file_exists($this->file)) {
-                $payload = ['hash' => md5_file($this->file), 'count' => $this->count, 'content' => $content];
-                $this->modx->getCacheManager()->set('errorlog', $payload);
-            }
-
+            $content = $smarty->fetch($templatePath);
         }
 
         $smarty->setCompileDir($compileDir);
