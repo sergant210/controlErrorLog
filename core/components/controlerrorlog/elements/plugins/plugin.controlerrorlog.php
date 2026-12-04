@@ -17,7 +17,7 @@ switch ($modx->event->name) {
             $path = $modx->getOption('controlerrorlog_core_path', null, $modx->getOption('core_path') . 'components/controlerrorlog/') . 'processors/';
             $response = $modx->runProcessor('mgr/get', ['includeContent' => false], ['processors_path' => $path]);
             $resObj = $response->getObject();
-            $_html = "<script>	controlErrorLog.config = " . $modx->toJSON($resObj) . ";</script>";
+            $_html = "<script>window.controlErrorLog = window.controlErrorLog || {}; window.controlErrorLog.config = " . $modx->toJSON($resObj) . ";</script>";
             $modx->controller->addHtml($_html);
         }
         break;
@@ -56,7 +56,7 @@ switch ($modx->event->name) {
                 log: '{$rObject["log"]}',
                 messages_count: {$rObject["messages_count"]}
             }";
-            $_html = "<script>\r\n\tlet controlErrorLog = " . $resObj . ";\r\n</script>";
+            $_html = "<script>\r\n\twindow.controlErrorLog = window.controlErrorLog || {};\r\n\tObject.assign(window.controlErrorLog, " . $resObj . ");\r\n</script>";
             $modx->regClientStartupHTMLBlock($_html);
         }
         break;

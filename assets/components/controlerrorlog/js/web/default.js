@@ -1,3 +1,5 @@
+window.controlErrorLog = window.controlErrorLog || {};
+
 const logErrorPanel = document.getElementById('side-panel-wrapper');
 document.getElementById('side-button-open').addEventListener("click", () => {
 	logErrorPanel.classList.toggle('expanded');
@@ -22,7 +24,7 @@ document.getElementById('side-button-clear').addEventListener("click", () => {
 const logErrorPanelBody = document.querySelector('#side-panel-wrapper .side-panel-body');
 const logErrorPanelFooter = document.querySelector('#side-panel-wrapper .side-panel-footer');
 
-controlErrorLog = controlErrorLog || {};
+window.controlErrorLog = window.controlErrorLog || {};
 controlErrorLog.toggle = function(elem) {
 	let messageElem = elem.closest('tr').nextElementSibling;
 	if (messageElem) {
