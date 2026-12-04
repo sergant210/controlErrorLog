@@ -6,6 +6,10 @@
  * Run: php tests/logpath-test.php
  */
 
+if (!defined('MODX_CORE_PATH')) {
+    define('MODX_CORE_PATH', '/site/core/');
+}
+
 class xPDO
 {
     const OPT_CACHE_PATH = 'cache_path';
@@ -48,30 +52,45 @@ class celTestOptions implements ArrayAccess
         $this->data = $data;
     }
 
+    #[\ReturnTypeWillChange]
     public function offsetExists($offset)
     {
         return isset($this->data[$offset]);
     }
 
+    #[\ReturnTypeWillChange]
     public function offsetGet($offset)
     {
         return isset($this->data[$offset]) ? $this->data[$offset] : null;
     }
 
+    #[\ReturnTypeWillChange]
     public function offsetSet($offset, $value)
     {
         $this->data[$offset] = $value;
     }
 
+    #[\ReturnTypeWillChange]
     public function offsetUnset($offset)
     {
         unset($this->data[$offset]);
     }
 }
 
+class celTestLexicon
+{
+    public function load($topic)
+    {
+        return true;
+    }
+}
+
 class modX
 {
     protected $config;
+
+    /** @var celTestLexicon */
+    public $lexicon;
 
     /** @var celTestCacheManager */
     public $cacheManager;
@@ -82,6 +101,7 @@ class modX
         $this->config = $config;
         $this->logTarget = $logTarget;
         $this->cacheManager = new celTestCacheManager();
+        $this->lexicon = new celTestLexicon();
     }
 
     /** Mirrors xPDO::getOption() semantics, including $skipEmpty. */
@@ -165,6 +185,7 @@ require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/con
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/getfiles.class.php';
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/clear.class.php';
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/copy.class.php';
+require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/get.class.php';
 
 class celLogPathTestProcessor extends controlErrorLogProcessor
 {
@@ -393,14 +414,14 @@ $check(
     'empty target options fall back to settings'
 );
 $check(
-    '/setting/logs/setting.log',
+    '/runtime/logs/runtime.log',
     celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => new celTestOptions($target['options'])])),
-    'non-array target options fall back to settings'
+    'ArrayAccess target options are supported'
 );
 $check(
-    '/runtime/logs/setting.log',
+    '/runtime/logs/0',
     celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => '/runtime/logs/', 'filename' => '0']])),
-    "'0' runtime target filename falls back to the setting"
+    "'0' is a valid runtime target filename (xPDO uses isset())"
 );
 $check(
     '/runtime/logs/setting.log',
@@ -421,7 +442,7 @@ $modx = new modX([
     'error_log_filename' => 'archive/site_errors.log',
 ]);
 $mainLog = $tmp . '/archive/site_errors.log';
-$copyLog = $tmp . '/site_errors_old.log';
+$copyLog = $tmp . '/archive/site_errors_old.log';
 file_put_contents($mainLog, "main\n");
 file_put_contents($copyLog, "old\n");
 
@@ -456,10 +477,8 @@ rmdir($tmp);
 // The same processors with an active runtime log target.
 $targetTmp = sys_get_temp_dir() . '/cel-logpath-target-test-' . getmypid();
 mkdir($targetTmp, 0777, true);
-$targetModx = new modX($settingConfig, [
-    'target' => 'FILE',
-    'options' => ['filepath' => $targetTmp . '/', 'filename' => 'runtime_errors.log'],
-]);
+$targetOptions = ['filepath' => $targetTmp . '/', 'filename' => 'runtime_errors.log'];
+$targetModx = new modX($settingConfig, ['target' => 'FILE', 'options' => $targetOptions]);
 $targetLog = celGetLogFile($targetModx);
 file_put_contents($targetLog, "runtime\n");
 $targetFiles = (new celSystemErrorLogGetFilesProcessor($targetModx))->process();
@@ -468,9 +487,25 @@ foreach ($targetFiles['object'] as $file) {
     $targetIds[] = $file['id'];
 }
 $check(true, in_array('runtime_errors.log', $targetIds, true), 'getfiles uses the active target filename');
+
+$targetCopy = (new controlErrorLogCopyProcessor($targetModx))->process();
+$check(
+    true,
+    file_exists($targetTmp . '/' . $targetCopy['object']['file']),
+    'copy uses the active target path'
+);
+$getModx = new modX(
+    array_merge($settingConfig, ['controlerrorlog.format_output' => false]),
+    ['target' => 'FILE', 'options' => $targetOptions]
+);
+$getResponse = (new controlErrorLogGetProcessor($getModx))->process();
+$check('runtime_errors.log', $getResponse['object']['name'], 'mgr/get uses the active target');
+
 (new controlErrorLogClearProcessor($targetModx))->process();
 $check('', file_get_contents($targetLog), 'clear uses the active target path');
-unlink($targetLog);
+foreach (glob($targetTmp . '/*') as $file) {
+    unlink($file);
+}
 rmdir($targetTmp);
 
 echo $failures ? "\n{$failures} test(s) failed.\n" : "\nAll tests passed.\n";

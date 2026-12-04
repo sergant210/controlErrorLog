@@ -14,11 +14,15 @@ if (!function_exists('celGetLogTargetOptions')) {
         }
         $target = $modx->getLogTarget();
         if (!is_array($target) || !isset($target['target']) || $target['target'] !== 'FILE'
-            || !isset($target['options']) || !is_array($target['options'])) {
+            || !isset($target['options'])) {
+            return [];
+        }
+        $options = $target['options'];
+        if (!is_array($options) && !($options instanceof \ArrayAccess)) {
             return [];
         }
 
-        return $target['options'];
+        return $options;
     }
 }
 
@@ -72,10 +76,22 @@ if (!function_exists('celGetLogFilename')) {
     function celGetLogFilename($modx)
     {
         $options = celGetLogTargetOptions($modx);
-        $filename = isset($options['filename']) ? $options['filename'] : null;
-        if (!is_scalar($filename) || empty($filename)) {
-            $filename = $modx->getOption('error_log_filename', null, 'error.log');
+        if (isset($options['filename']) && is_scalar($options['filename']) && $options['filename'] !== '') {
+            // Runtime options may be built from user data: drop traversal segments,
+            // while keeping subdirectories (xPDO accepts both).
+            $filename = str_replace('\\', '/', (string)$options['filename']);
+            $segments = [];
+            foreach (explode('/', $filename) as $segment) {
+                if ($segment === '' || $segment === '.' || $segment === '..') {
+                    continue;
+                }
+                $segments[] = $segment;
+            }
+
+            return implode('/', $segments);
         }
+
+        $filename = $modx->getOption('error_log_filename', null, 'error.log');
         if (!is_scalar($filename) || empty($filename)) {
             return 'error.log';
         }
@@ -87,8 +103,7 @@ if (!function_exists('celGetLogFilename')) {
 if (!function_exists('celGetLogFile')) {
     /**
      * Full path for a relative filename from configuration, a runtime log target
-     * or a generated copy name. Traversal segments are dropped because runtime
-     * targets can be built from user-provided values.
+     * or a generated copy name.
      *
      * @param modX $modx
      * @param string|null $filename
@@ -97,16 +112,9 @@ if (!function_exists('celGetLogFile')) {
     function celGetLogFile($modx, $filename = null)
     {
         $relative = $filename === null ? celGetLogFilename($modx) : $filename;
-        $relative = is_scalar($relative) ? str_replace('\\', '/', (string)$relative) : '';
-        $segments = [];
-        foreach (explode('/', $relative) as $segment) {
-            if ($segment === '' || $segment === '.' || $segment === '..') {
-                continue;
-            }
-            $segments[] = $segment;
-        }
+        $relative = is_scalar($relative) ? ltrim((string)$relative, '/\\') : '';
 
-        return celGetLogDir($modx) . implode('/', $segments);
+        return celGetLogDir($modx) . $relative;
     }
 }
 
