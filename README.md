@@ -4,9 +4,7 @@
 
 This Extra adds new features
 * an ability to control the error log and view it in a popup window in the backend.
-* email notification about changes in the error log. Every time when user loads a page controlErrorLog checks the error log for changes. If they have been the email notification will be sent to the specified email.
-
-Advice. Use cron job instead of the online notification.
+* email notification about changes in the error log, sent by the cron script core/components/controlerrorlog/cron/checkerrorlog.php. Loading pages or opening the log panel does not send email.
 
 [![controlErrorLog](https://file.modx.pro/files/5/7/9/5794dfef698b9cf5a17ae209ff31d4d5s.jpg)](https://file.modx.pro/files/5/7/9/5794dfef698b9cf5a17ae209ff31d4d5.jpg)
 
@@ -22,10 +20,10 @@ You can specify any number of lines in the system settings.
 It's very useful in development mode. It's available only for users with the "error_log_view" permission. 
 
 ## System settings
-* **admin_email** - Admin email to notify about changes in the error log. If empty the notification would not work.
+* **admin_email** - Address that receives cron email notifications when the error log changes. If empty, notifications are disabled.
 * **allow_copy_deletion** - Allow to delete copies of the error log instead of clearing them.
 * **auto_refresh** - Check the state of the error log with the specified frequency.
-* **control_frontend** - If true the error log will be shown on the frontend. 
+* **control_frontend** - If true, adds the log panel to the frontend for users authenticated in the manager and the current context who have the "error_log_view" permission. Does not affect cron email notifications.
 * **date_format** - Date format in the strftime function style.
 * **format_output** - Displays error log in formatted form.
 * **last_lines** - Displays the specified number of last lines when the error log is too large to display.   
@@ -35,7 +33,11 @@ It's very useful in development mode. It's available only for users with the "er
 * **js_file** - URL of a javascript file for the frontend.
   
 ## Cron task
-Use the script *core/components/controlerrorlog/cron/checkerrorlog.php* to check the error log for new errors.
+Use the script *core/components/controlerrorlog/cron/checkerrorlog.php* to check the error log for new errors. Set **admin_email** first; the cron script does not use **control_frontend** or **enable**.
+
+    * * * * * /usr/bin/php /path/to/site/core/components/controlerrorlog/cron/checkerrorlog.php
+
+The first run only stores the current hash. Later a notification is sent when the hash changes and the log is non-empty. Use the absolute path to CLI PHP in crontab.
 
 ## Permissions
 * error_log_view - to view the error log and to download it.
