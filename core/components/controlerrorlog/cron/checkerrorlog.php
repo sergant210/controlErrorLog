@@ -11,7 +11,7 @@ require_once dirname(__DIR__) . '/logpath.php';
 
 if ($email = $modx->getOption('controlerrorlog.admin_email')) {
 
-    $f = celGetLogPath($modx, celGetLogFilename($modx));
+    $f = celGetLogFile($modx);
     if (file_exists($f)) {
         $casheHash = $modx->cacheManager->get('error_log');
         $hash = md5_file($f);

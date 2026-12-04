@@ -3,7 +3,7 @@
 /**
  * Base controlErrorLog processor
  */
-require_once dirname(__DIR__) . '/logpath.php';
+include_once dirname(__DIR__) . '/logpath.php';
 
 abstract class controlErrorLogProcessor extends modProcessor
 {
@@ -19,9 +19,31 @@ abstract class controlErrorLogProcessor extends modProcessor
         return celGetLogFilename($this->modx);
     }
 
+    protected function getLogFile($filename = null)
+    {
+        return celGetLogFile($this->modx, $filename);
+    }
+
     protected function getLogPath($filename = '')
     {
         return celGetLogPath($this->modx, $filename);
+    }
+
+    /**
+     * Resolve a filename received from a request. The configured main log name
+     * is trusted (it may contain a subdirectory); any other value is reduced
+     * to its basename.
+     *
+     * @param string $file
+     * @return string
+     */
+    protected function getRequestedLogFile($file)
+    {
+        $file = is_scalar($file) ? (string)$file : '';
+
+        return $file === $this->getLogFilename()
+            ? $this->getLogFile()
+            : $this->getLogPath(basename($file));
     }
 }
 

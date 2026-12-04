@@ -16,13 +16,40 @@ class xPDOCacheManager
     const LOG_DIR = 'logs/';
 }
 
+class celTestCacheManager
+{
+    public function writeFile($file, $content)
+    {
+        return file_put_contents($file, $content) !== false;
+    }
+
+    public function delete($key)
+    {
+        return true;
+    }
+
+    public function set($key, $value, $ttl = 0)
+    {
+        return true;
+    }
+
+    public function get($key)
+    {
+        return null;
+    }
+}
+
 class modX
 {
     protected $config;
 
+    /** @var celTestCacheManager */
+    public $cacheManager;
+
     public function __construct(array $config = [])
     {
         $this->config = $config;
+        $this->cacheManager = new celTestCacheManager();
     }
 
     /** Mirrors xPDO::getOption() semantics, including $skipEmpty. */
@@ -46,25 +73,61 @@ class modX
 
         return $option;
     }
+
+    public function hasPermission($permission)
+    {
+        return true;
+    }
+
+    public function getCacheManager()
+    {
+        return $this->cacheManager;
+    }
 }
 
 class modProcessor
 {
+    /** @var modX */
     protected $modx;
+    protected $properties = [];
 
-    public function __construct($modx)
+    public function __construct($modx, array $properties = [])
     {
         $this->modx = $modx;
+        $this->properties = $properties;
     }
 
     public function getProperty($key, $default = null)
     {
-        return $default;
+        return array_key_exists($key, $this->properties) ? $this->properties[$key] : $default;
+    }
+
+    public function setProperty($key, $value)
+    {
+        $this->properties[$key] = $value;
+    }
+
+    public function outputArray($array, $total = 0)
+    {
+        return ['success' => true, 'object' => $array, 'total' => $total];
+    }
+
+    public function success($message = '', $object = [])
+    {
+        return ['success' => true, 'message' => $message, 'object' => $object];
+    }
+
+    public function failure($message = '', $object = [])
+    {
+        return ['success' => false, 'message' => $message, 'object' => $object];
     }
 }
 
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/logpath.php';
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/controlerrorlog.php';
+require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/getfiles.class.php';
+require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/clear.class.php';
+require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/copy.class.php';
 
 class celLogPathTestProcessor extends controlErrorLogProcessor
 {
@@ -77,6 +140,16 @@ class celLogPathTestProcessor extends controlErrorLogProcessor
     {
         return $this->getLogFilename();
     }
+
+    public function file($filename = null)
+    {
+        return $this->getLogFile($filename);
+    }
+
+    public function requested($file)
+    {
+        return $this->getRequestedLogFile($file);
+    }
 }
 
 $failures = 0;
@@ -86,8 +159,8 @@ $check = function ($expected, $actual, $name) use (&$failures) {
     } else {
         $failures++;
         echo "not ok - {$name}\n";
-        echo "  expected: {$expected}\n";
-        echo "  actual:   {$actual}\n";
+        echo "  expected: " . var_export($expected, true) . "\n";
+        echo "  actual:   " . var_export($actual, true) . "\n";
     }
 };
 
@@ -130,9 +203,24 @@ $check(
     'empty error_log_filepath falls back to default'
 );
 $check(
+    $defaultDir . 'error.log',
+    celGetLogPath(new modX(['cache_path' => $cachePath, 'error_log_filepath' => '0']), 'error.log'),
+    "'0' error_log_filepath falls back to default (MODX empty() semantics)"
+);
+$check(
+    $defaultDir . 'error.log',
+    celGetLogPath(new modX(['cache_path' => $cachePath, 'error_log_filepath' => ['/var/log/']]), 'error.log'),
+    'non-scalar error_log_filepath falls back to default'
+);
+$check(
+    $defaultDir . 'error.log',
+    celGetLogPath(new modX(['cache_path' => $cachePath, 'error_log_filepath' => '{cache_path}logs/']), 'error.log'),
+    'unresolved placeholder in error_log_filepath is expanded'
+);
+$check(
     '/var/log/error_2026.log',
     celGetLogPath(new modX(['cache_path' => $cachePath, 'error_log_filepath' => '/var/log/']), '../../error_2026.log'),
-    'filename is reduced to basename'
+    'untrusted filename is reduced to basename'
 );
 $check(
     '/var/log' . DIRECTORY_SEPARATOR,
@@ -154,17 +242,76 @@ $check(
     celGetLogFilename(new modX(['error_log_filename' => ''])),
     'empty error_log_filename falls back to default'
 );
+$check(
+    'error.log',
+    celGetLogFilename(new modX(['error_log_filename' => '0'])),
+    "'0' error_log_filename falls back to default"
+);
+$check(
+    'error.log',
+    celGetLogFilename(new modX(['error_log_filename' => ['site_errors.log']])),
+    'non-scalar error_log_filename falls back to default'
+);
+$check(
+    '/var/log/archive/site_errors.log',
+    celGetLogFile(new modX([
+        'cache_path' => $cachePath,
+        'error_log_filepath' => '/var/log/',
+        'error_log_filename' => 'archive/site_errors.log',
+    ])),
+    'configured filename may contain a subdirectory'
+);
 
 $processor = new celLogPathTestProcessor(new modX([
     'cache_path' => $cachePath,
     'error_log_filepath' => '/var/log/',
-    'error_log_filename' => 'site_errors.log',
+    'error_log_filename' => 'archive/site_errors.log',
 ]));
-$check('site_errors.log', $processor->filename(), 'processor uses custom log filename');
-$check('/var/log/site_errors.log', $processor->path($processor->filename()), 'processor uses custom path and filename');
+$check('archive/site_errors.log', $processor->filename(), 'processor uses custom log filename');
+$check('/var/log/archive/site_errors.log', $processor->file(), 'processor uses custom path and filename');
+$check('/var/log/archive/site_errors.log', $processor->requested('archive/site_errors.log'), 'configured name is trusted');
+$check('/var/log/evil.log', $processor->requested('../../evil.log'), 'request name is still reduced to basename');
 
-// Note: placeholders like {core_path} in error_log_filepath are resolved by
-// MODX (modCacheManager::generateConfig) before getOption() sees the value.
+// Integration: the actual mgr processors with a custom path and a filename in a subdirectory.
+$tmp = sys_get_temp_dir() . '/cel-logpath-test-' . getmypid();
+mkdir($tmp . '/archive', 0777, true);
+$modx = new modX([
+    'cache_path' => $cachePath,
+    'error_log_filepath' => $tmp,
+    'error_log_filename' => 'archive/site_errors.log',
+]);
+$mainLog = $tmp . '/archive/site_errors.log';
+$copyLog = $tmp . '/site_errors_old.log';
+file_put_contents($mainLog, "main\n");
+file_put_contents($copyLog, "old\n");
+
+$filesResponse = (new celSystemErrorLogGetFilesProcessor($modx))->process();
+$ids = [];
+foreach ($filesResponse['object'] as $file) {
+    $ids[] = $file['id'];
+}
+$check(true, in_array('archive/site_errors.log', $ids, true), 'getfiles lists the configured main log');
+$check(true, in_array('site_errors_old.log', $ids, true), 'getfiles lists copies');
+
+$clearResponse = (new controlErrorLogClearProcessor($modx))->process();
+$check('', file_get_contents($mainLog), 'clear empties the configured log, including its subdirectory');
+$check("old\n", file_get_contents($copyLog), 'clear leaves copies untouched');
+
+$copyResponse = (new controlErrorLogCopyProcessor($modx))->process();
+$copyName = $copyResponse['object']['file'];
+$check(1, preg_match('/^site_errors_\d{8}_\d{6}\.log$/', $copyName), 'copy name derives from the configured filename');
+$check(true, file_exists($tmp . '/archive/' . $copyName), 'copy is created next to the configured log');
+
+foreach (glob($tmp . '/archive/*') as $file) {
+    unlink($file);
+}
+foreach (glob($tmp . '/*') as $file) {
+    if (is_file($file)) {
+        unlink($file);
+    }
+}
+rmdir($tmp . '/archive');
+rmdir($tmp);
 
 echo $failures ? "\n{$failures} test(s) failed.\n" : "\nAll tests passed.\n";
 exit($failures ? 1 : 0);

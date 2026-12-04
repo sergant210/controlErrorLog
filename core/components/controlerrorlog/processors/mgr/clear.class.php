@@ -20,12 +20,12 @@ class controlErrorLogClearProcessor extends controlErrorLogProcessor
 
     public function process()
     {
-        $file = $this->getLogPath($this->getProperty('file', $this->getLogFilename()));
+        $file = $this->getRequestedLogFile($this->getProperty('file', $this->getLogFilename()));
         $content = '';
         $isDeleted = false;
 
         if (file_exists($file)) {
-            if ($this->modx->getOption('controlerrorlog.allow_copy_deletion', null, true) && basename($file) !== $this->getLogFilename()) {
+            if ($this->modx->getOption('controlerrorlog.allow_copy_deletion', null, true) && basename($file) !== basename($this->getLogFilename())) {
                 $success = unlink($file);
                 $isDeleted = true;
             } else {

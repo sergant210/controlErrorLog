@@ -30,7 +30,7 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
         $this->compileDir = MODX_CORE_PATH . 'cache/mgr/controlerrorlog/';
 
         $includeContent = $this->getProperty('includeContent', true);
-        $this->file = $this->getLogPath($this->getProperty('file', $this->getLogFilename()));
+        $this->file = $this->getRequestedLogFile($this->getProperty('file', $this->getLogFilename()));
         $content = '';
         $size = '0Kb';
         $empty = true;
@@ -58,7 +58,8 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
         $connector_url = $this->modx->getOption('controlerrorlog_assets_url', null, $this->modx->getOption('assets_url') . 'components/controlerrorlog/') . 'connector.php';
         $response = [
             'name' => basename($this->file),
-            'log_filename' => $this->getLogFilename(),
+            'log_filename' => basename($this->getLogFilename()),
+            'log_file' => $this->getLogFilename(),
             'tooLarge' => $tooLarge,
             'size' => $size,
             'empty' => $empty,

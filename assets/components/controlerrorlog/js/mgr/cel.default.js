@@ -15,6 +15,9 @@ Ext.extend(ControlErrorLog, Ext.Component, {
 	getLogFilename: function() {
 		return controlErrorLog.config.log_filename || 'error.log';
 	},
+	getLogFile: function() {
+		return controlErrorLog.config.log_file || 'error.log';
+	},
 	toggle: function(elem) {
 		let messageElem = elem.closest('tr').nextElementSibling;
 		if (messageElem) {
@@ -187,7 +190,7 @@ Ext.extend(ControlErrorLog, Ext.Component, {
 										controlErrorLog.window._reset(r.object);
 										if (r.object.isDeleted) {
 											const combo = Ext.getCmp('controlerrorlog-logfiles');
-											combo.setValue(controlErrorLog.getLogFilename());
+											combo.setValue(controlErrorLog.getLogFile());
 											combo.store.removeAt(controlErrorLog.fileIndex);
 											Ext.getCmp('errorlog-clear-btn').setDefaultText();
 											controlErrorLog.window._refresh();
@@ -364,7 +367,7 @@ controlErrorLog.combo.Logfiles = function(config) {
 		name: 'logfiles',
 		hiddenName: 'logfiles',
 		// editable: false,
-		value: controlErrorLog.config.log_filename || 'error.log'
+		value: controlErrorLog.config.log_file || 'error.log'
 	});
 	controlErrorLog.combo.Logfiles.superclass.constructor.call(this,config);
 };
