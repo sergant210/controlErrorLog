@@ -10,18 +10,17 @@ include_once dirname(__DIR__) . '/controlerrorlog.php';
 class controlErrorLogClearProcessor extends controlErrorLogProcessor
 {
 
-    public function checkPermissions($permission = 'error_log_erase')
+    public function checkPermissions()
     {
-        $requested = $this->getRequestedLogFile($this->getProperty('file', $this->getLogFilename()));
-        if ($requested !== $this->getLogFile()) {
-            $permission = 'error_copy_erase';
-        }
-        return $this->modx->hasPermission($permission);
+        return $this->permissionFor('error_log_erase', 'error_copy_erase');
     }
 
     public function process()
     {
-        $file = $this->getRequestedLogFile($this->getProperty('file', $this->getLogFilename()));
+        $file = $this->resolveRequestedLog();
+        if ($file === '') {
+            return $this->failure('Log file not found.');
+        }
         $content = '';
         $isDeleted = false;
 

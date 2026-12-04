@@ -43,5 +43,11 @@ celTokenGuardOrderSpy::matches('known-secret', 'user-token');
 $check(['known-secret', 'user-token'], celTokenGuardOrderSpy::$arguments, 'session token is passed as the known string');
 $check(true, \hash_equals('known-secret', 'known-secret'), 'native hash_equals is used in production');
 
+$firstToken = celCreateSessionToken();
+$secondToken = celCreateSessionToken();
+$check(64, strlen($firstToken), 'session token has 256 bits of entropy');
+$check(1, preg_match('/^[0-9a-f]{64}$/', $firstToken), 'session token is hexadecimal');
+$check(false, $firstToken === $secondToken, 'session tokens are unique');
+
 echo $failures ? "\n{$failures} test(s) failed.\n" : "\nAll tests passed.\n";
 exit($failures ? 1 : 0);

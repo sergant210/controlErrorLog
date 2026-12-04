@@ -96,7 +96,44 @@ Ext.extend(ControlErrorLog, Ext.Component, {
 					tooltip: _('errorlog_download'),
 					//hidden: !controlErrorLog.config.tooLarge,
 					handler: function () {
-						location.href = controlErrorLog.config.connector_url + "?action=mgr/download&HTTP_MODAUTH=" + MODx.siteId + "&file=" + Ext.getCmp('controlerrorlog-logfiles').getValue();
+						const config = controlErrorLog.config;
+						const file = Ext.getCmp('controlerrorlog-logfiles').getValue();
+						const apiUrl = config.api_url;
+						if (!apiUrl) {
+							MODx.msg.alert(_('error'), _('errorlog_download'));
+							return;
+						}
+						const body = new URLSearchParams();
+						body.append('action', 'web/download');
+						body.append('file', file);
+						body.append('token', config.token || '');
+						fetch(apiUrl, {
+							method: 'POST',
+							body: body,
+							credentials: 'same-origin'
+						}).then(function (response) {
+							const type = response.headers && response.headers.get ? (response.headers.get('Content-Type') || '') : '';
+							if (type.indexOf('application/json') !== -1) {
+								return response.json().then(function (result) {
+									MODx.msg.alert(_('error'), result && result.message ? result.message : _('errorlog_download'));
+								});
+							}
+							if (!response.ok) {
+								throw new Error(_('errorlog_download'));
+							}
+							return response.blob().then(function (blob) {
+								const url = URL.createObjectURL(blob);
+								const link = document.createElement('a');
+								link.href = url;
+								link.download = String(file).split('/').pop() || 'error.log';
+								document.body.appendChild(link);
+								link.click();
+								link.remove();
+								URL.revokeObjectURL(url);
+							});
+						}).catch(function (error) {
+							MODx.msg.alert(_('error'), error && error.message ? error.message : _('errorlog_download'));
+						});
 					},
 					scope: this
 				}, {

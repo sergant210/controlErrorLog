@@ -82,6 +82,10 @@ function elementStub() {
         value: '',
         firstChild: null,
         insertBefore: function () {},
+        appendChild: function (child) { this.children.push(child); },
+        getValue: function () { return this.value; },
+        click: function () {},
+        remove: function () {},
         store: {add: function (record) { elementStub.lastRecord = record; }}
     };
 }
@@ -90,10 +94,16 @@ function createContext() {
     const sandbox = {
         console: console,
         document: {
+            body: elementStub(),
             getElementById: function () { return elementStub(); },
             querySelector: function () { return elementStub(); },
             querySelectorAll: function () { return []; },
-            createElement: function () { return elementStub(); },
+            createElement: function (tag) {
+                const element = elementStub();
+                element.tag = tag;
+                sandbox.__created.push(element);
+                return element;
+            },
             addEventListener: function () {}
         },
         setTimeout: function () {},
@@ -104,13 +114,15 @@ function createContext() {
         XMLHttpRequest: function () {},
         _: function (key) { return key; },
         MODx: {
+            siteId: 'mgr-token',
             combo: {ComboBox: function () {}},
             Window: function (config) {
                 Object.assign(this, config || {});
                 this.show = function () {};
                 this.hide = function () {};
             },
-            Ajax: {request: function (options) { sandbox.__ajax = options; }}
+            Ajax: {request: function (options) { sandbox.__ajax = options; }},
+            msg: {alert: function (title, msg) { sandbox.__alert = {title: title, msg: msg}; }}
         },
         Ext: {
             Component: function () {},
@@ -140,7 +152,7 @@ function createContext() {
                     sandbox.__counts.prompts++;
                     sandbox.__prompt = {title: title, msg: msg, callback: callback, scope: scope};
                 },
-                alert: function () {}
+                alert: function (title, msg) { sandbox.__alert = {title: title, msg: msg}; }
             },
             onReady: function () {},
             getCmp: function () { return elementStub(); },
@@ -148,6 +160,40 @@ function createContext() {
         }
     };
     sandbox.window = sandbox;
+    sandbox.__created = [];
+    sandbox.__download = null;
+    sandbox.__downloadMode = 'ok';
+    sandbox.__alert = null;
+    sandbox.__objectUrls = [];
+    sandbox.URLSearchParams = URLSearchParams;
+    sandbox.URL = {
+        createObjectURL: function () { sandbox.__objectUrls.push('created'); return 'blob:cel'; },
+        revokeObjectURL: function () { sandbox.__objectUrls.push('revoked'); }
+    };
+    sandbox.fetch = function (url, options) {
+        sandbox.__download = {url: url, options: options, body: String(options.body)};
+        const json = sandbox.__downloadMode === 'json';
+        const response = {
+            ok: !json,
+            headers: {get: function () { return json ? 'application/json; charset=utf-8' : 'application/octet-stream'; }},
+            json: function () {
+                return {then: function (callback) {
+                    callback({success: false, message: 'denied by policy'});
+                    return {catch: function () {}};
+                }};
+            },
+            blob: function () {
+                return {then: function (callback) {
+                    callback({size: 1});
+                    return {catch: function () {}};
+                }};
+            }
+        };
+        return {then: function (callback) {
+            callback(response);
+            return {catch: function () {}};
+        }};
+    };
     sandbox.__domIds = [];
     sandbox.document.getElementById = function (id) {
         sandbox.__domIds.push(id);
@@ -310,6 +356,48 @@ function copyPromptCase(button, text, label) {
     }
 }
 
+const managerDownloadInline = 'window.controlErrorLog = window.controlErrorLog || {}; window.controlErrorLog.config = {token: "mgr-token", api_url: "/assets/components/controlerrorlog/api.php", connector_url: "/assets/components/controlerrorlog/connector.php"};';
+
+function downloadCase(mode, label) {
+    const context = createContext();
+    context.__downloadMode = mode;
+    let error = execute(context, managerDownloadInline, 'inline.js');
+    check(!error, label + ' - inline executed' + (error ? ': ' + error.message : ''));
+    error = execute(context, managerScript, 'cel.default.js');
+    check(!error, label + ' - script executed' + (error ? ': ' + error.message : ''));
+    context.Ext.getCmp = function (id) {
+        return id === 'controlerrorlog-logfiles'
+            ? {getValue: function () { return 'archive/error.log'; }}
+            : elementStub();
+    };
+    context.controlErrorLog.showLog();
+    const button = context.controlErrorLog.window.tbar.find(function (item) {
+        return item.id === 'errorlog-download-btn';
+    });
+    check(!!button && typeof button.handler === 'function', label + ' - button handler exists');
+    if (!button || typeof button.handler !== 'function') return;
+
+    let handlerError = null;
+    try { button.handler.call(context.controlErrorLog.window); } catch (e) { handlerError = e; }
+    check(!handlerError, label + ' - handler executed' + (handlerError ? ': ' + handlerError.message : ''));
+    const request = context.__download;
+    check(!!request, label + ' - request was sent');
+    if (!request) return;
+    check(request.options.method === 'POST', label + ' - uses POST');
+    check(request.url === '/assets/components/controlerrorlog/api.php', label + ' - posts to api.php');
+    check(request.url.indexOf('token') === -1 && request.url.indexOf('HTTP_MODAUTH') === -1, label + ' - no token in URL');
+    check(request.body.indexOf('token=mgr-token') !== -1, label + ' - token is in the POST body');
+    check(request.body.indexOf('action=web%2Fdownload') !== -1, label + ' - action is in the POST body');
+    check(request.body.indexOf('file=archive%2Ferror.log') !== -1, label + ' - file is in the POST body');
+    if (mode === 'json') {
+        check(!!context.__alert && context.__alert.msg === 'denied by policy', label + ' - JSON failure is shown');
+    } else {
+        check(context.__objectUrls.join(',') === 'created,revoked', label + ' - stream is saved as a file');
+        const link = context.__created.find(function (element) { return element.tag === 'a'; });
+        check(!!link && link.download === 'error.log', label + ' - download name comes from the request');
+    }
+}
+
 function inlineCase(label, encodedHtml, seed, checkEscaping) {
     const html = decode(encodedHtml);
     check(html.split(/<\/script>/i).length === 2, label + ' - exactly one closing script tag');
@@ -346,6 +434,14 @@ check(
 check(
     !!renderedManagerContext.controlErrorLog && renderedManagerContext.controlErrorLog.config.log_file === '/logs/error.log',
     'plugin manager: config fields reach the client'
+);
+check(
+    !!renderedManagerContext.controlErrorLog && renderedManagerContext.controlErrorLog.config.token === rendered.token,
+    'plugin manager: session token reaches the client for downloads'
+);
+check(
+    !!renderedManagerContext.controlErrorLog && renderedManagerContext.controlErrorLog.config.api_url === '/assets/components/controlerrorlog/api.php',
+    'plugin manager: api.php URL reaches the client for downloads'
 );
 check(
     rendered.manager.js.some(function (url) { return url.indexOf('?v=') !== -1; }),
@@ -447,6 +543,8 @@ doubleLoadCase('web', webScript);
 copyPromptCase('ok', 'Weekly review', 'copy prompt: OK');
 copyPromptCase('cancel', 'ignored', 'copy prompt: Cancel');
 copyPromptCase('ok', '', 'copy prompt: empty name');
+downloadCase('ok', 'download handler: success');
+downloadCase('json', 'download handler: denied');
 
 console.log(failures ? '\n' + failures + ' test(s) failed.' : '\nAll tests passed.');
 process.exit(failures ? 1 : 0);

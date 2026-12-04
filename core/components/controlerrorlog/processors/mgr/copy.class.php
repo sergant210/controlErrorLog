@@ -8,7 +8,7 @@ class controlErrorLogCopyProcessor extends controlErrorLogProcessor
 {
     public function checkPermissions()
     {
-        return $this->modx->hasPermission('error_log_copy');
+        return $this->permissionFor('error_log_copy');
     }
 
     public function process()

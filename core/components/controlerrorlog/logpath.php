@@ -251,6 +251,9 @@ if (!class_exists('celLogLocation')) {
         public function resolve($name)
         {
             $name = is_scalar($name) ? (string)$name : '';
+            if (strpos($name, "\0") !== false) {
+                return '';
+            }
             if ($name === $this->filename) {
                 return $this->mainPath();
             }
@@ -273,6 +276,37 @@ if (!class_exists('celLogLocation')) {
             $value = ($real !== false) ? $real : $value;
 
             return (DIRECTORY_SEPARATOR === '\\' || PHP_OS === 'Darwin') ? strtolower($value) : $value;
+        }
+
+        /**
+         * Compare two resolved paths. Existing files are compared by device
+         * and inode, which is authoritative on case-sensitive volumes too.
+         */
+        public function samePath($first, $second)
+        {
+            if (!is_string($first) || !is_string($second) || $first === '' || $second === '') {
+                return false;
+            }
+            $left = str_replace('\\', '/', $first);
+            $right = str_replace('\\', '/', $second);
+            if ($left === $right) {
+                return true;
+            }
+            $leftStat = @stat($left);
+            $rightStat = @stat($right);
+            if ($leftStat !== false && $rightStat !== false) {
+                return $leftStat['dev'] === $rightStat['dev'] && $leftStat['ino'] === $rightStat['ino'];
+            }
+            $leftReal = strpos($left, "\0") === false ? @realpath($left) : false;
+            $rightReal = strpos($right, "\0") === false ? @realpath($right) : false;
+
+            return ($leftReal !== false ? $leftReal : $left) === ($rightReal !== false ? $rightReal : $right);
+        }
+
+        /** Whether a resolved path refers to the configured main log. */
+        public function isMainPath($path)
+        {
+            return $this->samePath($path, $this->mainPath());
         }
 
         /** List the main log and its copies as id/name pairs. */

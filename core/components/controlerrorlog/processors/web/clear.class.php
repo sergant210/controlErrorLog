@@ -11,7 +11,7 @@ class controlErrorLogWebClearProcessor extends controlErrorLogProcessor
 {
     public function checkPermissions()
     {
-        return $this->modx->hasPermission('error_log_view') && $this->checkToken();
+        return $this->canView() && $this->checkToken();
     }
 
     public function process()

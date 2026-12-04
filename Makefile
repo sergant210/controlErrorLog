@@ -1,9 +1,9 @@
-.PHONY: test php-lint php-test php-token-test php-api-test php-cache-test php-notifier-test php-bootstrap-test js-check js-test diff-check
+.PHONY: test php-lint php-test php-token-test php-api-test php-download-test php-cache-test php-notifier-test php-bootstrap-test js-check js-test diff-check
 
 PHP_FILES := $(shell git ls-files '*.php')
 JS_FILES := $(shell git ls-files '*.js')
 
-test: php-lint php-test php-token-test php-api-test php-cache-test php-notifier-test php-bootstrap-test js-check js-test diff-check
+test: php-lint php-test php-token-test php-api-test php-download-test php-cache-test php-notifier-test php-bootstrap-test js-check js-test diff-check
 
 php-lint:
 	@php -v | head -1
@@ -18,6 +18,9 @@ php-token-test:
 
 php-api-test:
 	php tests/api-test.php
+
+php-download-test:
+	php tests/download-test.php
 
 php-cache-test:
 	php tests/cache-test.php
