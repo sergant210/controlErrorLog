@@ -20,4 +20,4 @@ js-test:
 	node tests/controlerrorlog-global-test.js
 
 diff-check:
-	git diff --check
+	git diff --check HEAD

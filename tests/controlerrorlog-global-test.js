@@ -11,7 +11,25 @@ const {execFileSync} = require('child_process');
 const root = path.resolve(__dirname, '..');
 const managerScript = fs.readFileSync(path.join(root, 'assets/components/controlerrorlog/js/mgr/cel.default.js'), 'utf8');
 const webScript = fs.readFileSync(path.join(root, 'assets/components/controlerrorlog/js/web/default.js'), 'utf8');
-const rendered = JSON.parse(execFileSync('php', [path.join(root, 'tests/render-inline-config.php')], {encoding: 'utf8'}));
+function renderHarness(env) {
+    try {
+        return JSON.parse(execFileSync('php', ['-d', 'display_errors=stderr', path.join(root, 'tests/render-inline-config.php')], {
+            encoding: 'utf8',
+            env: env || process.env
+        }));
+    } catch (error) {
+        throw new Error('render-inline-config.php did not return valid JSON: ' + error.message);
+    }
+}
+const decode = function (value) { return Buffer.from(value, 'base64').toString('utf8'); };
+const rendered = renderHarness();
+const renderedBad = renderHarness(Object.assign({}, process.env, {CEL_BAD_UTF8: '1'}));
+
+function scriptBody(html) {
+    const match = /<script>([\s\S]*?)<\/script>/i.exec(html);
+
+    return match ? match[1] : '';
+}
 
 let failures = 0;
 function check(condition, name) {
@@ -102,6 +120,12 @@ function createContext() {
         }
     };
     sandbox.window = sandbox;
+    sandbox.__domIds = [];
+    sandbox.document.getElementById = function (id) {
+        sandbox.__domIds.push(id);
+
+        return elementStub();
+    };
     sandbox.__counts = {domListeners: 0, extReady: 0, intervals: 0, prompts: 0};
     sandbox.__prompt = null;
     sandbox.__ajax = null;
@@ -258,17 +282,23 @@ function copyPromptCase(button, text, label) {
     }
 }
 
-function scriptBody(html) {
-    const match = /<script>([\s\S]*?)<\/script>/i.exec(html);
-
-    return match ? match[1] : '';
-}
-
-function inlineCase(label, html) {
+function inlineCase(label, encodedHtml, seed, checkEscaping) {
+    const html = decode(encodedHtml);
+    check(html.split(/<\/script>/i).length === 2, label + ' - exactly one closing script tag');
+    check(html.indexOf('</script><script>') === -1, label + ' - no injected script tag');
+    if (checkEscaping !== false) {
+        check(
+            html.indexOf('\\u003C') !== -1 && html.indexOf('\\u0026') !== -1
+                && html.indexOf('\\u0027') !== -1 && html.indexOf('\\u0022') !== -1,
+            label + ' - JSON_HEX flags escaped tag and quotes'
+        );
+    }
     const body = scriptBody(html);
     check(body.length > 0, label + ' - inline script was generated');
-    check(body.indexOf('</script>') === -1, label + ' - generated script has no unescaped closing tag');
     const context = createContext();
+    if (seed) {
+        context.controlErrorLog = seed;
+    }
     const first = execute(context, body, 'inline.js');
     check(!first, label + ' - inline executes' + (first ? ': ' + first.message : ''));
     const second = execute(context, body, 'inline.js');
@@ -277,10 +307,11 @@ function inlineCase(label, html) {
     return context;
 }
 
-const renderedManagerContext = inlineCase('plugin manager', rendered.manager.html[0]);
+const renderedManagerContext = inlineCase('plugin manager', rendered.manager.html[0], {sentinel: 42});
 check(
-    !!renderedManagerContext.controlErrorLog && renderedManagerContext.controlErrorLog.config.name === rendered.malicious,
-    'plugin manager: config value with </script> is applied safely'
+    !!renderedManagerContext.controlErrorLog && renderedManagerContext.controlErrorLog.sentinel === 42
+        && renderedManagerContext.controlErrorLog.config.name === rendered.malicious,
+    'plugin manager: config is merged into the existing global'
 );
 check(
     !!renderedManagerContext.controlErrorLog && renderedManagerContext.controlErrorLog.config.log_file === '/logs/error.log',
@@ -291,8 +322,12 @@ check(
     'plugin manager: asset URL is cache-busted'
 );
 
-const renderedWebContext = inlineCase('plugin web', rendered.web.startup[0]);
-check(!!renderedWebContext.controlErrorLog && renderedWebContext.controlErrorLog.token === rendered.token, 'plugin web: token is applied');
+const renderedWebContext = inlineCase('plugin web', rendered.web.startup[0], {sentinel: 42});
+check(
+    !!renderedWebContext.controlErrorLog && renderedWebContext.controlErrorLog.sentinel === 42
+        && renderedWebContext.controlErrorLog.token === rendered.token,
+    'plugin web: Object.assign preserves the existing global'
+);
 check(
     !!renderedWebContext.controlErrorLog && renderedWebContext.controlErrorLog.log === rendered.malicious,
     'plugin web: log content with </script> is applied safely'
@@ -307,6 +342,38 @@ check(
     'plugin web: frontend script is registered'
 );
 
+const badManager = inlineCase('plugin manager invalid UTF-8', renderedBad.manager.html[0], null, false);
+check(
+    !!badManager.controlErrorLog && Object.keys(badManager.controlErrorLog.config).length === 0,
+    'plugin manager: invalid UTF-8 falls back to an empty config'
+);
+const badWeb = inlineCase('plugin web invalid UTF-8', renderedBad.web.startup[0], null, false);
+check(
+    !!badWeb.controlErrorLog && Object.keys(badWeb.controlErrorLog).length === 0,
+    'plugin web: invalid UTF-8 falls back to an empty object'
+);
+
+['en', 'ru', 'nl'].forEach(function (language) {
+    const entry = rendered.lexicon[language];
+    check(
+        !!entry && !!entry.title && entry.title !== 'cel_copy_prompt_title'
+            && !!entry.text && entry.text !== 'cel_copy_prompt_text',
+        language + ': prompt lexicon entries are localized'
+    );
+});
+
+const chunk = decode(rendered.web.blocks[0]);
+['side-panel-wrapper', 'side-button-open', 'side-button-refresh', 'side-button-clear', 'side-panel-close-button'].forEach(function (id) {
+    check(chunk.indexOf('id="' + id + '"') !== -1, 'frontend chunk contains ' + id);
+});
+
+const webDom = createContext();
+execute(webDom, webScript, 'default.js');
+['side-panel-wrapper', 'side-button-open', 'side-button-refresh', 'side-button-clear', 'side-panel-close-button'].forEach(function (id) {
+    check(webDom.__domIds.indexOf(id) !== -1, 'web script queries ' + id);
+});
+check(!/\bvar\b/.test(managerScript) && !/\bvar\b/.test(webScript), 'JS files use only let/const, no var');
+
 managerCase(true);
 managerCase(false);
 webCase(true);
@@ -317,6 +384,7 @@ doubleLoadCase('manager', managerScript);
 doubleLoadCase('web', webScript);
 copyPromptCase('ok', 'Weekly review', 'copy prompt: OK');
 copyPromptCase('cancel', 'ignored', 'copy prompt: Cancel');
+copyPromptCase('ok', '', 'copy prompt: empty name');
 
 console.log(failures ? '\n' + failures + ' test(s) failed.' : '\nAll tests passed.');
 process.exit(failures ? 1 : 0);

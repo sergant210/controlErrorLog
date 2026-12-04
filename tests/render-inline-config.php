@@ -8,6 +8,7 @@
  * This script is intentionally run in its own PHP process.
  */
 
+ini_set('display_errors', 'stderr');
 define('MODX_HTTP_HOST', 'example.test');
 $_SESSION = ['controlerrorlog' => ['token' => 'test-token']];
 
@@ -94,14 +95,16 @@ class celHarnessModx
     public $blocks = [];
     public $scripts = [];
     public $css = [];
+    protected $badUtf8;
 
-    public function __construct($eventName)
+    public function __construct($eventName, $badUtf8)
     {
         $this->event = new celHarnessEvent($eventName);
         $this->controller = new celHarnessController();
         $this->user = new celHarnessUser();
         $this->context = new celHarnessContext();
         $this->lexicon = new celHarnessLexicon();
+        $this->badUtf8 = $badUtf8;
     }
 
     public function getOption($key, $options = null, $default = null, $skipEmpty = false)
@@ -125,10 +128,10 @@ class celHarnessModx
 
     public function runProcessor($action, array $properties = [], array $options = [])
     {
-        $malicious = '</script><script>window.__celXss = 1</script>';
+        $payload = $this->badUtf8 ? "\xB1\x31" : '</script><script>window.__celXss = 1 & \'" </script>';
         if ($action === 'mgr/get') {
             return new celHarnessResponse([
-                'name' => $malicious,
+                'name' => $payload,
                 'connector_url' => '/assets/components/controlerrorlog/connector.php',
                 'log_filename' => 'error.log',
                 'log_file' => '/logs/error.log',
@@ -152,7 +155,7 @@ class celHarnessModx
             'config' => ['format_output' => true, 'last' => 15, 'from_cache' => false, 'tpl' => 'error_table.tpl'],
             'tooLarge' => false,
             'empty' => false,
-            'log' => $malicious,
+            'log' => $payload,
             'messages_count' => 2,
             'size' => '1Kb',
         ]);
@@ -180,32 +183,55 @@ class celHarnessModx
 
     public function getChunk($name)
     {
-        return '<div id="side-panel-wrapper"></div>';
+        return file_get_contents(dirname(__DIR__) . '/core/components/controlerrorlog/elements/chunks/chunk.errorlogpanel.tpl');
     }
 }
 
-function celRenderPluginEvent($eventName)
+function celRenderPluginEvent($eventName, $badUtf8)
 {
-    $modx = new celHarnessModx($eventName);
+    $modx = new celHarnessModx($eventName, $badUtf8);
     include dirname(__DIR__) . '/core/components/controlerrorlog/elements/plugins/plugin.controlerrorlog.php';
 
     return $modx;
 }
 
-$manager = celRenderPluginEvent('OnManagerPageBeforeRender');
-$web = celRenderPluginEvent('OnBeforeRegisterClientScripts');
+function celEncodeList(array $items)
+{
+    return array_map('base64_encode', $items);
+}
+
+function celLoadLexicon($language)
+{
+    $_lang = [];
+    include dirname(__DIR__) . '/core/components/controlerrorlog/lexicon/' . $language . '/default.inc.php';
+
+    return [
+        'title' => isset($_lang['cel_copy_prompt_title']) ? $_lang['cel_copy_prompt_title'] : '',
+        'text' => isset($_lang['cel_copy_prompt_text']) ? $_lang['cel_copy_prompt_text'] : '',
+    ];
+}
+
+$badUtf8 = getenv('CEL_BAD_UTF8') === '1';
+$manager = celRenderPluginEvent('OnManagerPageBeforeRender', $badUtf8);
+$web = celRenderPluginEvent('OnBeforeRegisterClientScripts', $badUtf8);
 
 echo json_encode([
     'manager' => [
-        'html' => $manager->controller->html,
+        'html' => celEncodeList($manager->controller->html),
         'js' => $manager->controller->js,
         'css' => $manager->controller->css,
     ],
     'web' => [
-        'startup' => $web->startup,
+        'startup' => celEncodeList($web->startup),
+        'blocks' => celEncodeList($web->blocks),
         'scripts' => $web->scripts,
         'css' => $web->css,
     ],
     'token' => $_SESSION['controlerrorlog']['token'],
-    'malicious' => '</script><script>window.__celXss = 1</script>',
+    'malicious' => '</script><script>window.__celXss = 1 & \'" </script>',
+    'lexicon' => [
+        'en' => celLoadLexicon('en'),
+        'ru' => celLoadLexicon('ru'),
+        'nl' => celLoadLexicon('nl'),
+    ],
 ]);
