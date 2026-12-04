@@ -38,9 +38,12 @@ $modx->lexicon->load('core:default');
 
 $corePath = $modx->getOption('controlerrorlog_core_path', null, $modx->getOption('core_path') . 'components/controlerrorlog/');
 require_once $corePath . 'token.php';
+require_once $corePath . 'downloadresponder.php';
 
 $token = isset($_POST['token']) ? $_POST['token'] : null;
-if (!controlErrorLogTokenGuard::isToken($token)) {
+$secret = isset($_SESSION['controlerrorlog']['token']) ? $_SESSION['controlerrorlog']['token'] : null;
+if (!controlErrorLogTokenGuard::isToken($token)
+    || !controlErrorLogTokenGuard::matches($secret, $token)) {
     celApiRespond(403, ['success' => false, 'message' => 'Access denied']);
 }
 
@@ -55,6 +58,21 @@ switch ($action) {
         /** @var modProcessorResponse $result */
         $result = $modx->runProcessor('web/clear', $_POST, ['processors_path' => $path]);
         break;
+    case 'web/download':
+        /** @var modProcessorResponse $result */
+        $result = $modx->runProcessor('web/download', $_POST, ['processors_path' => $path]);
+        if ($result->isError()) {
+            celApiRespond(403, $result->response);
+        }
+        $object = isset($result->response['object']) && is_array($result->response['object'])
+            ? $result->response['object']
+            : [];
+        if (empty($object['download']) || empty($object['file'])
+            || !is_string($object['file']) || !is_file($object['file'])
+            || !(new celDownloadResponder())->send($object)) {
+            celApiRespond(500, ['success' => false, 'message' => 'Log file not found!']);
+        }
+        exit;
     default:
         include MODX_CORE_PATH . 'model/modx/modprocessor.class.php';
         $result = new modProcessorResponse($modx, ['success' => false, 'message' => 'Request error!']);

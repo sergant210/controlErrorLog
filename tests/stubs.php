@@ -136,6 +136,8 @@ class modX
     protected $logTarget;
     /** @var array Empty means all permissions are granted. */
     public $permissions = [];
+    /** @var object|null Manager context marker. */
+    public $context;
     public $processorCalls = [];
 
     public function __construct(array $config = [], $logTarget = null, $cacheManager = null)

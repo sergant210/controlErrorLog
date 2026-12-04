@@ -5,10 +5,17 @@
  */
 include_once dirname(__DIR__) . '/logpath.php';
 include_once dirname(__DIR__) . '/token.php';
+include_once dirname(__DIR__) . '/permissionpolicy.php';
+include_once dirname(__DIR__) . '/downloadresponder.php';
 
 abstract class controlErrorLogProcessor extends modProcessor
 {
     const CACHE_KEY = 'errorlog';
+
+    /** @var string|null */
+    protected $requestedLog;
+    /** @var controlErrorLogPermissionPolicy|null */
+    protected $policy;
 
     protected function checkToken()
     {
@@ -33,6 +40,59 @@ abstract class controlErrorLogProcessor extends modProcessor
     protected function isCacheEnabled()
     {
         return (bool)$this->modx->getOption('controlerrorlog.cache_table', null, false);
+    }
+
+    /**
+     * Resolve the requested log once and share it between permissions and process().
+     *
+     * @return string
+     */
+    protected function resolveRequestedLog()
+    {
+        if ($this->requestedLog === null) {
+            $this->requestedLog = $this->getRequestedLogFile($this->getProperty('file', $this->getLogFilename()));
+        }
+
+        return $this->requestedLog;
+    }
+
+    /**
+     * @return controlErrorLogPermissionPolicy
+     */
+    protected function policy()
+    {
+        if ($this->policy === null) {
+            $this->policy = new controlErrorLogPermissionPolicy($this->modx);
+        }
+
+        return $this->policy;
+    }
+
+    /**
+     * @param string $mainPermission
+     * @param string|null $copyPermission
+     * @return bool
+     */
+    protected function permissionFor($mainPermission, $copyPermission = null)
+    {
+        if ($copyPermission === null) {
+            $copyPermission = $mainPermission;
+        }
+
+        return $this->policy()->can(
+            $this->resolveRequestedLog(),
+            $this->getLogFile(),
+            $mainPermission,
+            $copyPermission
+        );
+    }
+
+    /**
+     * @return bool
+     */
+    protected function canView()
+    {
+        return $this->policy()->canView();
     }
 
     protected function getLogFilename()

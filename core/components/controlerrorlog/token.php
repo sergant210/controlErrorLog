@@ -1,5 +1,15 @@
 <?php
 
+if (!function_exists('celCreateSessionToken')) {
+    /**
+     * @return string Cryptographically strong session token.
+     */
+    function celCreateSessionToken()
+    {
+        return bin2hex(random_bytes(32));
+    }
+}
+
 /**
  * Token validation shared by the public API entry point and web processors.
  */

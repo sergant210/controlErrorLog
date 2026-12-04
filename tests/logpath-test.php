@@ -702,9 +702,13 @@ $safeCases = [
 foreach ($safeCases as $case) {
     $label = var_export($case[0], true);
     $check($case[1], celIsSafeRelativeLogName($case[0]), 'safe primitive: ' . $label);
-    $expected = $case[1]
-        ? $policyTmp . '/' . $case[0]
-        : $policyTmp . '/' . basename(str_replace('\\', '/', $case[0]));
+    if (strpos($case[0], "\0") !== false) {
+        $expected = '';
+    } else {
+        $expected = $case[1]
+            ? $policyTmp . '/' . $case[0]
+            : $policyTmp . '/' . basename(str_replace('\\', '/', $case[0]));
+    }
     $check($expected, $policyProcessor->requested($case[0]), 'request resolution agrees: ' . $label);
 }
 $check(false, celIsSafeRelativeLogName(''), 'empty name is not safe');

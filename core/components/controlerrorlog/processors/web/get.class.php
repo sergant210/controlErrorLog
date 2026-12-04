@@ -9,7 +9,7 @@ class controlErrorLogWebGetProcessor extends controlErrorLogProcessor
 {
     public function checkPermissions()
     {
-        return $this->checkToken() && $this->modx->hasPermission('error_log_view');
+        return $this->checkToken() && $this->canView();
     }
 
     public function process()

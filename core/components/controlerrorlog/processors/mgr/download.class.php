@@ -2,31 +2,41 @@
 include_once dirname(__DIR__) . '/controlerrorlog.php';
 
 /**
- * Grab and download the error log
+ * Describe an error log download for the connector to stream.
  *
- * @package modx
- * @subpackage processors.system.errorlog
+ * The processor never sends headers or ends the request: it returns the same
+ * response shape as every other processor.
  */
 class controlErrorLogDownloadProcessor extends controlErrorLogProcessor
 {
-
     public function checkPermissions()
     {
-        return $this->modx->hasPermission('error_log_view') && $this->modx->context->key === 'mgr';
+        return isset($this->modx->context->key) && $this->modx->context->key === 'mgr'
+            && $this->canDownload();
+    }
+
+    /**
+     * Shared by the manager connector route and the token-checked web route.
+     *
+     * @return bool
+     */
+    protected function canDownload()
+    {
+        return $this->permissionFor('error_log_view');
     }
 
     public function process()
     {
-        $file = $this->getRequestedLogFile($this->getProperty('file', $this->getLogFilename()));
-        if (!file_exists($file)) {
-            return $this->failure();
+        $file = $this->resolveRequestedLog();
+        if ($file === '' || !is_file($file)) {
+            return $this->failure('Log file not found.');
         }
-        header('Content-Type: application/force-download');
-        header('Content-Length: ' . filesize($file));
-        header('Content-Disposition: attachment; filename="' . basename($file) . '"');
-        ob_get_level() && @ob_end_flush();
-        readfile($file);
-        die();
+
+        return $this->success('', [
+            'download' => true,
+            'file' => $file,
+            'headers' => celDownloadResponder::headersFor($file),
+        ]);
     }
 }
 

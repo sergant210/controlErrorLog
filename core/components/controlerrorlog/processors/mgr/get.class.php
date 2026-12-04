@@ -23,7 +23,7 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
 
     public function checkPermissions()
     {
-        return $this->modx->hasPermission('error_log_view');
+        return $this->permissionFor('error_log_view');
     }
 
     public function process()
@@ -32,7 +32,7 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
         $this->compileDir = MODX_CORE_PATH . 'cache/mgr/controlerrorlog/';
 
         $includeContent = $this->getProperty('includeContent', true);
-        $this->file = $this->getRequestedLogFile($this->getProperty('file', $this->getLogFilename()));
+        $this->file = $this->resolveRequestedLog();
         $content = '';
         $size = '0Kb';
         $empty = true;

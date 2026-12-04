@@ -8,7 +8,7 @@ class celSystemErrorLogGetFilesProcessor extends controlErrorLogProcessor
 {
     public function checkPermissions()
     {
-        return $this->modx->hasPermission('error_log_view');
+        return $this->canView();
     }
 
     public function process()
