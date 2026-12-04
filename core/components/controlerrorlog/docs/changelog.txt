@@ -7,6 +7,7 @@ Changelog for controlErrorLog.
 - Honored the active MODX log target options in the current request when locating the error log (#15); a target set by a template snippet is not visible to later AJAX requests.
 - Clarified the email notification setup and the role of the control_frontend setting (#22).
 - Clarified that the log panel uses the global MODX date_format setting (#22).
+- Added an optional description for error log copies (#26).
 
 1.4.6-pl
 ==============

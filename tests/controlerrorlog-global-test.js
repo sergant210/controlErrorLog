@@ -74,6 +74,10 @@ function createContext() {
                 return obj;
             },
             reg: function () {},
+            Msg: {
+                prompt: function () {},
+                alert: function () {}
+            },
             onReady: function () {},
             getCmp: function () { return elementStub(); },
             EventObject: {}
@@ -197,6 +201,15 @@ check(
     'plugin: frontend inline merges into the global instead of replacing it'
 );
 check(!/let\s+controlErrorLog\s*=/.test(pluginSource), 'plugin: no let controlErrorLog declaration');
+check(managerScript.indexOf('Ext.Msg.prompt(') !== -1, 'manager: copy asks for a name via Ext.Msg.prompt');
+check(managerScript.indexOf("name: text || ''") !== -1, 'manager: copy sends the entered name');
+['en', 'ru', 'nl'].forEach(function (lang) {
+    const lexicon = fs.readFileSync(path.join(root, 'core/components/controlerrorlog/lexicon', lang, 'default.inc.php'), 'utf8');
+    check(
+        lexicon.indexOf('cel_copy_prompt_title') !== -1 && lexicon.indexOf('cel_copy_prompt_text') !== -1,
+        lang + ': prompt lexicon keys are present'
+    );
+});
 check(!/\bvar\b/.test(managerScript) && !/\bvar\b/.test(webScript), 'JS files use only let/const, no var');
 check(/this\.config = config/.test(managerScript), 'manager: constructor stores the passed config');
 check(/__mgrBootstrapped/.test(managerScript) && /__webBootstrapped/.test(webScript), 'both scripts have bootstrap guards');

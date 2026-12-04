@@ -508,5 +508,47 @@ foreach (glob($targetTmp . '/*') as $file) {
 }
 rmdir($targetTmp);
 
+// Named log copies (#26).
+$copyTmp = sys_get_temp_dir() . '/cel-copy-name-test-' . getmypid();
+mkdir($copyTmp, 0777, true);
+$copyModx = new modX([
+    'cache_path' => $cachePath,
+    'error_log_filepath' => $copyTmp . '/',
+    'error_log_filename' => 'error.log',
+]);
+file_put_contents($copyTmp . '/error.log', "copy me\n");
+$copyProcessor = new controlErrorLogCopyProcessor($copyModx, ['name' => 'Weekly review!']);
+$check(
+    1,
+    preg_match('/^error_\d{8}_\d{6}_Weekly_review\.log$/', $copyProcessor->newName('Weekly review!')),
+    'description is sanitized and appended to the copy name'
+);
+$check(
+    1,
+    preg_match('/_etc_passwd\.log$/', $copyProcessor->newName('../../etc/passwd')),
+    'traversal is stripped from the description'
+);
+$check(
+    1,
+    preg_match('/^error_\d{8}_\d{6}\.log$/', $copyProcessor->newName(['array'])),
+    'non-scalar description is ignored'
+);
+$namedCopy = $copyProcessor->process();
+$check(true, file_exists($copyTmp . '/' . $namedCopy['object']['file']), 'named copy is created');
+$check(
+    true,
+    strpos($namedCopy['object']['file'], 'Weekly_review') !== false,
+    'response contains the described copy name'
+);
+$existingName = $copyProcessor->newName('Weekly review!');
+file_put_contents(celGetLogFile($copyModx, $existingName), 'existing');
+$secondCopy = $copyProcessor->process();
+$check(true, $existingName !== $secondCopy['object']['file'], 'existing copy is not overwritten');
+$check(true, file_exists($copyTmp . '/' . $secondCopy['object']['file']), 'a unique copy name is used');
+foreach (glob($copyTmp . '/*') as $file) {
+    unlink($file);
+}
+rmdir($copyTmp);
+
 echo $failures ? "\n{$failures} test(s) failed.\n" : "\nAll tests passed.\n";
 exit($failures ? 1 : 0);
