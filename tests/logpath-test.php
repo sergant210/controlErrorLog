@@ -95,6 +95,16 @@ class celTestLexicon
     }
 }
 
+class celTestProcessorResponse
+{
+    public $response;
+
+    public function __construct(array $response)
+    {
+        $this->response = $response;
+    }
+}
+
 class modX
 {
     protected $config;
@@ -153,6 +163,25 @@ class modX
     {
         return $this->cacheManager;
     }
+
+    public $processorCalls = [];
+
+    public function runProcessor($action, array $properties = [], array $options = [])
+    {
+        $this->processorCalls[] = ['action' => $action, 'properties' => $properties, 'options' => $options];
+
+        return new celTestProcessorResponse(['object' => [
+            'tooLarge' => false,
+            'size' => '0Kb',
+            'empty' => true,
+            'log' => '',
+            'messages_count' => 0,
+            'format_output' => true,
+            'last' => 15,
+            'from_cache' => false,
+            'tpl' => '<table></table>',
+        ]]);
+    }
 }
 
 class modProcessor
@@ -177,6 +206,11 @@ class modProcessor
         $this->properties[$key] = $value;
     }
 
+    public function getProperties()
+    {
+        return $this->properties;
+    }
+
     public function outputArray($array, $total = 0)
     {
         return ['success' => true, 'object' => $array, 'total' => $total];
@@ -199,6 +233,7 @@ require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/clear.class.php';
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/copy.class.php';
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/get.class.php';
+require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/web/get.class.php';
 
 class celLogPathTestProcessor extends controlErrorLogProcessor
 {
@@ -995,6 +1030,17 @@ $rawFullSpy = new celGetSpyProcessor($rawFullModx, ['includeContent' => true]);
 $rawFullResponse = $rawFullSpy->process();
 $check(true, in_array('getRawContent', $rawFullSpy->calls, true), 'full request with format_output=false reads raw content');
 $check('raw log', $rawFullResponse['object']['log'], 'full request keeps raw content');
+
+// web/get must pass includeContent through to mgr/get (#39).
+$webModx = new modX($bootConfig);
+$webProcessor = new controlErrorLogWebGetProcessor($webModx, ['includeContent' => false, 'token' => 'web-token']);
+$webResponse = $webProcessor->process();
+$check(1, count($webModx->processorCalls), 'web/get delegates to one processor');
+$check('mgr/get', $webModx->processorCalls[0]['action'], 'web/get calls mgr/get');
+$check(false, $webModx->processorCalls[0]['properties']['includeContent'], 'web/get passes includeContent=false through');
+$check('web-token', $webModx->processorCalls[0]['properties']['token'], 'web/get passes the token through');
+$check('', $webResponse['object']['log'], 'web/get response has no log content');
+$check(0, $webResponse['object']['messages_count'], 'web/get response has no message count');
 
 file_put_contents($bootLog, '');
 $emptyModx = new modX($bootConfig);
