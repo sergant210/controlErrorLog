@@ -112,7 +112,8 @@ if (!function_exists('celGetLogFile')) {
     function celGetLogFile($modx, $filename = null)
     {
         $relative = $filename === null ? celGetLogFilename($modx) : $filename;
-        $relative = is_scalar($relative) ? ltrim((string)$relative, '/\\') : '';
+        $relative = is_scalar($relative) ? str_replace('\\', '/', (string)$relative) : '';
+        $relative = ltrim($relative, '/');
 
         return celGetLogDir($modx) . $relative;
     }

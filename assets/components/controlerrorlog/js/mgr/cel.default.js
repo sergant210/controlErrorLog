@@ -309,26 +309,35 @@ Ext.extend(ControlErrorLog, Ext.Component, {
 					});
 				},
 				_copy: function() {
-					MODx.Ajax.request({
-						url: controlErrorLog.config.connector_url,
-						params: {
-							action: "mgr/copy"
-						},
-						listeners: {
-							"success": {
-								fn: function (r) {
-									let file = r.object.file,
-										Record = Ext.data.Record.create([{name: "id"}, {name: "name"}]);
+					Ext.Msg.prompt(
+						_('cel_copy_prompt_title'),
+						_('cel_copy_prompt_text'),
+						function (button, text) {
+							if (button !== 'ok') return;
+							MODx.Ajax.request({
+								url: controlErrorLog.config.connector_url,
+								params: {
+									action: "mgr/copy",
+									name: text || ''
+								},
+								listeners: {
+									"success": {
+										fn: function (r) {
+											let file = r.object.file,
+												Record = Ext.data.Record.create([{name: "id"}, {name: "name"}]);
 
-									Ext.getCmp('controlerrorlog-logfiles').store.add(new Record({id: file, name: file}));
-									if (r.message) {
-										MODx.msg.alert(_('success'), r.message, Ext.emptyFn);
-									}
+											Ext.getCmp('controlerrorlog-logfiles').store.add(new Record({id: file, name: file.split('/').pop()}));
+											if (r.message) {
+												MODx.msg.alert(_('success'), r.message, Ext.emptyFn);
+											}
+										}
+									},
+									"failure": {fn: function (r) {} }
 								}
-							},
-							"failure": {fn: function (r) {} }
-						}
-					});
+							});
+						},
+						this
+					);
 				}
 			});
 		}

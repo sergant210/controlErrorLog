@@ -12,7 +12,8 @@ class controlErrorLogClearProcessor extends controlErrorLogProcessor
 
     public function checkPermissions($permission = 'error_log_erase')
     {
-        if ($this->getProperty('file', $this->getLogFilename()) !== $this->getLogFilename()) {
+        $requested = $this->getRequestedLogFile($this->getProperty('file', $this->getLogFilename()));
+        if ($requested !== $this->getLogFile()) {
             $permission = 'error_copy_erase';
         }
         return $this->modx->hasPermission($permission);

@@ -131,9 +131,12 @@ class modX
         return $this->logTarget;
     }
 
+    /** @var array Empty means all permissions are granted. */
+    public $permissions = [];
+
     public function hasPermission($permission)
     {
-        return true;
+        return empty($this->permissions) || !empty($this->permissions[$permission]);
     }
 
     public function getCacheManager()
@@ -433,6 +436,50 @@ $runtimeProcessor = new celLogPathTestProcessor(new modX($settingConfig, $target
 $check('/runtime/logs/runtime.log', $runtimeProcessor->file(), 'processor follows the active log target');
 $check('/runtime/logs/other.log', $runtimeProcessor->requested('other.log'), 'processor uses target path for request names');
 
+// Permissions and unsafe request paths (#26).
+$permTmp = sys_get_temp_dir() . '/cel-perm-test-' . getmypid();
+mkdir($permTmp . '/archive', 0777, true);
+$permModx = new modX([
+    'cache_path' => $cachePath,
+    'error_log_filepath' => $permTmp . '/',
+    'error_log_filename' => 'archive/site_errors.log',
+]);
+$permModx->permissions = ['error_log_view' => true, 'error_copy_erase' => true];
+file_put_contents($permTmp . '/archive/site_errors.log', "errors\n");
+$permPath = new celLogPathTestProcessor($permModx);
+$check(false, (new controlErrorLogClearProcessor($permModx))->checkPermissions(), 'main log requires error_log_erase');
+$check(
+    true,
+    (new controlErrorLogClearProcessor($permModx, ['file' => 'archive/site_errors_copy.log']))->checkPermissions(),
+    'copy requires only error_copy_erase'
+);
+$check(
+    true,
+    $permPath->requested('archive\\site_errors.log') !== $permTmp . '/archive/site_errors.log',
+    'backslash alias does not resolve to the main log'
+);
+$check(
+    true,
+    (new controlErrorLogClearProcessor($permModx, ['file' => 'archive\\site_errors.log']))->checkPermissions(),
+    'backslash alias is treated as a copy path'
+);
+$check('', $permPath->requested('/etc/passwd'), 'absolute request path without .log is rejected');
+$check('', $permPath->requested('archive'), 'directory name is not accepted as a log file');
+$check('', $permPath->requested(['error.log']), 'non-scalar request value is rejected');
+$check(
+    false,
+    strpos($permPath->requested('..\\..\\etc\\passwd'), '/etc/') === 0,
+    'backslash traversal cannot escape the log directory'
+);
+foreach (glob($permTmp . '/archive/*') as $file) {
+    unlink($file);
+}
+rmdir($permTmp . '/archive');
+foreach (glob($permTmp . '/*') as $file) {
+    unlink($file);
+}
+rmdir($permTmp);
+
 // Integration: the actual mgr processors with a custom path and a filename in a subdirectory.
 $tmp = sys_get_temp_dir() . '/cel-logpath-test-' . getmypid();
 mkdir($tmp . '/archive', 0777, true);
@@ -452,7 +499,7 @@ foreach ($filesResponse['object'] as $file) {
     $ids[] = $file['id'];
 }
 $check(true, in_array('archive/site_errors.log', $ids, true), 'getfiles lists the configured main log');
-$check(true, in_array('site_errors_old.log', $ids, true), 'getfiles lists copies');
+$check(true, in_array('archive/site_errors_old.log', $ids, true), 'getfiles lists copies with paths relative to the log directory');
 
 $clearResponse = (new controlErrorLogClearProcessor($modx))->process();
 $check('', file_get_contents($mainLog), 'clear empties the configured log, including its subdirectory');
@@ -460,8 +507,8 @@ $check("old\n", file_get_contents($copyLog), 'clear leaves copies untouched');
 
 $copyResponse = (new controlErrorLogCopyProcessor($modx))->process();
 $copyName = $copyResponse['object']['file'];
-$check(1, preg_match('/^site_errors_\d{8}_\d{6}\.log$/', $copyName), 'copy name derives from the configured filename');
-$check(true, file_exists($tmp . '/archive/' . $copyName), 'copy is created next to the configured log');
+$check(1, preg_match('/^archive\/site_errors_\d{8}_\d{6}\.log$/', $copyName), 'copy name derives from the configured filename');
+$check(true, file_exists($tmp . '/' . $copyName), 'copy is created next to the configured log');
 
 foreach (glob($tmp . '/archive/*') as $file) {
     unlink($file);
@@ -507,6 +554,121 @@ foreach (glob($targetTmp . '/*') as $file) {
     unlink($file);
 }
 rmdir($targetTmp);
+
+// Named log copies (#26).
+$copyTmp = sys_get_temp_dir() . '/cel-copy-name-test-' . getmypid();
+mkdir($copyTmp, 0777, true);
+$copyModx = new modX([
+    'cache_path' => $cachePath,
+    'error_log_filepath' => $copyTmp . '/',
+    'error_log_filename' => 'error.log',
+]);
+file_put_contents($copyTmp . '/error.log', "copy me\n");
+$copyProcessor = new controlErrorLogCopyProcessor($copyModx, ['name' => 'Weekly review!']);
+$check(
+    1,
+    preg_match('/^error_\d{8}_\d{6}_Weekly_review\.log$/', $copyProcessor->newName('Weekly review!')),
+    'description is sanitized and appended to the copy name'
+);
+$check(
+    1,
+    preg_match('/^error_\d{8}_\d{6}_etc_passwd\.log$/', $copyProcessor->newName('../../etc/passwd')),
+    'traversal is stripped from the description'
+);
+$check(
+    1,
+    preg_match('/^error_\d{8}_\d{6}\.log$/', $copyProcessor->newName(['array'])),
+    'non-scalar description is ignored'
+);
+$check(
+    1,
+    preg_match('/^error_\d{8}_\d{6}\.log$/', $copyProcessor->newName("\xB1\x31")),
+    'invalid UTF-8 description is ignored'
+);
+$longName = $copyProcessor->newName(str_repeat('障', 100));
+$check(
+    true,
+    strlen($longName) <= 255 && preg_match('//u', $longName) === 1,
+    'long UTF-8 description fits into a filename component'
+);
+$namedCopy = $copyProcessor->process();
+$check(true, file_exists($copyTmp . '/' . $namedCopy['object']['file']), 'named copy is created');
+$check(
+    true,
+    strpos($namedCopy['object']['file'], 'Weekly_review') !== false,
+    'response contains the described copy name'
+);
+for ($i = 1; $i <= 3; $i++) {
+    $collisionBase = $copyProcessor->newName('Collision');
+    file_put_contents(celGetLogFile($copyModx, $collisionBase), 'existing');
+    $collision = (new controlErrorLogCopyProcessor($copyModx, ['name' => 'Collision']))->process();
+    $check(
+        1,
+        preg_match('/^' . preg_quote(preg_replace('/\.log$/', '', basename($collisionBase)), '/') . '_' . $i . '\.log$/', $collision['object']['file']),
+        'collision ' . $i . ' uses a single numeric suffix'
+    );
+}
+
+// Copies created next to a log in a subdirectory are returned as relative paths.
+mkdir($copyTmp . '/archive', 0777, true);
+$subModx = new modX([
+    'cache_path' => $cachePath,
+    'error_log_filepath' => $copyTmp . '/',
+    'error_log_filename' => 'archive/site_errors.log',
+]);
+file_put_contents($copyTmp . '/archive/site_errors.log', "sub\n");
+$subCopy = (new controlErrorLogCopyProcessor($subModx, ['name' => 'Sprint']))->process();
+$check(
+    true,
+    strpos($subCopy['object']['file'], 'archive/') === 0,
+    'copy in a subdirectory is returned with a relative path'
+);
+$subProcessor = new celLogPathTestProcessor($subModx);
+$check(
+    $copyTmp . '/archive/' . basename($subCopy['object']['file']),
+    $subProcessor->requested($subCopy['object']['file']),
+    'relative copy path resolves to the real file'
+);
+$check(
+    $copyTmp . '/evil.log',
+    $subProcessor->requested('../../evil.log'),
+    'request traversal is still reduced to basename'
+);
+foreach (glob($copyTmp . '/archive/*') as $file) {
+    unlink($file);
+}
+rmdir($copyTmp . '/archive');
+foreach (glob($copyTmp . '/*') as $file) {
+    unlink($file);
+}
+rmdir($copyTmp);
+
+// Backslashes in a configured subdirectory are normalized for both the file and the response.
+$backTmp = sys_get_temp_dir() . '/cel-backslash-test-' . getmypid();
+mkdir($backTmp . '/foo/bar', 0777, true);
+$backModx = new modX([
+    'cache_path' => $cachePath,
+    'error_log_filepath' => $backTmp . '/',
+    'error_log_filename' => 'foo\\bar/site.log',
+]);
+file_put_contents(celGetLogFile($backModx), "backslash\n");
+$backCopy = (new controlErrorLogCopyProcessor($backModx, ['name' => 'Back']))->process();
+$check(
+    true,
+    strpos($backCopy['object']['file'], 'foo/bar/') === 0,
+    'backslashes in the configured directory are normalized'
+);
+$check(
+    true,
+    file_exists($backTmp . '/' . $backCopy['object']['file']),
+    'copy is created at the returned relative path'
+);
+foreach (glob($backTmp . '/foo/bar/*') as $file) {
+    unlink($file);
+}
+rmdir($backTmp . '/foo/bar');
+rmdir($backTmp . '/foo');
+rmdir($backTmp);
 
 echo $failures ? "\n{$failures} test(s) failed.\n" : "\nAll tests passed.\n";
 exit($failures ? 1 : 0);
