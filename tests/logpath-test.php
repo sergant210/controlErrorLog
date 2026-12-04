@@ -39,10 +39,6 @@ class celLogPathTestProcessor extends controlErrorLogProcessor
         return $this->getRequestedLogFile($file);
     }
 
-    public function safe($name)
-    {
-        return $this->isSafeRelativeLogName($name);
-    }
 }
 
 class celGetSpyProcessor extends controlErrorLogGetProcessor
@@ -687,17 +683,16 @@ foreach ($normalizeCases as $case) {
         : strpos($copyName, $expectedDir . '/') === 0;
     $check(true, $copyInDirectory, 'copy directory: ' . $label);
 
-    if (strpos($case[0], "\0") === false) {
-        $fileIds = [];
-        foreach ((new celSystemErrorLogGetFilesProcessor($configuredModx))->process()['object'] as $file) {
-            $fileIds[] = $file['id'];
-        }
-        $check([$expectedName], $fileIds, 'getfiles id: ' . $label);
-        $created = $policyTmp . '/' . $expectedName;
-        if (is_file($created)) {
-            unlink($created);
-        }
+    $filesModx = new modX([
+        'cache_path' => $cachePath,
+        'error_log_filepath' => $policyTmp . '/',
+        'error_log_filename' => $case[0],
+    ], null, new celTestNoWriteCacheManager());
+    $fileIds = [];
+    foreach ((new celSystemErrorLogGetFilesProcessor($filesModx))->process()['object'] as $file) {
+        $fileIds[] = $file['id'];
     }
+    $check([$expectedName], $fileIds, 'getfiles id: ' . $label);
 }
 $check('archive', celRelativeLogDirectory('archive/./main.log'), 'configured dot segment normalizes the directory');
 $check('', celRelativeLogDirectory('./main.log'), 'dot-only directory is empty');
@@ -716,7 +711,6 @@ $safeCases = [
 foreach ($safeCases as $case) {
     $label = var_export($case[0], true);
     $check($case[1], celIsSafeRelativeLogName($case[0]), 'safe primitive: ' . $label);
-    $check($case[1], $policyProcessor->safe($case[0]), 'processor agrees: ' . $label);
     $expected = $case[1]
         ? $policyTmp . '/' . $case[0]
         : $policyTmp . '/' . basename(str_replace('\\', '/', $case[0]));

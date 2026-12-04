@@ -57,6 +57,16 @@ class celTestCacheManager
     }
 }
 
+class celTestNoWriteCacheManager extends celTestCacheManager
+{
+    public function writeFile($file, $content)
+    {
+        $this->calls['writeFile']++;
+
+        return true;
+    }
+}
+
 class celTestLexicon
 {
     public $language = 'en';

@@ -1,30 +1,31 @@
 <?php
 
-if (!function_exists('celScanRelativeLogName')) {
+if (!function_exists('celAnalyzeRelativeLogName')) {
     /**
-     * Single scan of a relative name: normalized segments and request safety.
+     * Single analysis of a relative name: normalized segments and whether it
+     * can be trusted when it comes from a request.
      *
      * @param mixed $value
-     * @return array{segments: array, safe: bool}
+     * @return array{segments: array, safeForRequest: bool}
      */
-    function celScanRelativeLogName($value)
+    function celAnalyzeRelativeLogName($value)
     {
-        $result = ['segments' => [], 'safe' => is_scalar($value)];
-        if (!$result['safe']) {
+        $result = ['segments' => [], 'safeForRequest' => is_scalar($value)];
+        if (!$result['safeForRequest']) {
             return $result;
         }
         $raw = (string)$value;
         if ($raw === '' || $raw[0] === '/' || $raw[0] === '\\'
             || strpos($raw, '\\') !== false || strpos($raw, "\0") !== false) {
-            $result['safe'] = false;
+            $result['safeForRequest'] = false;
         }
         foreach (explode('/', str_replace('\\', '/', $raw)) as $segment) {
             if ($segment === '' || $segment === '.') {
-                $result['safe'] = false;
+                $result['safeForRequest'] = false;
                 continue;
             }
             if ($segment === '..') {
-                $result['safe'] = false;
+                $result['safeForRequest'] = false;
                 array_pop($result['segments']);
                 continue;
             }
@@ -45,7 +46,7 @@ if (!function_exists('celNormalizeRelativeLogName')) {
      */
     function celNormalizeRelativeLogName($value)
     {
-        return implode('/', celScanRelativeLogName($value)['segments']);
+        return implode('/', celAnalyzeRelativeLogName($value)['segments']);
     }
 }
 
@@ -58,7 +59,18 @@ if (!function_exists('celIsSafeRelativeLogName')) {
      */
     function celIsSafeRelativeLogName($name)
     {
-        return celScanRelativeLogName($name)['safe'];
+        return celAnalyzeRelativeLogName($name)['safeForRequest'];
+    }
+}
+
+if (!function_exists('celIsSafeRelativeLogFile')) {
+    /**
+     * @param mixed $name
+     * @return bool
+     */
+    function celIsSafeRelativeLogFile($name)
+    {
+        return celIsSafeRelativeLogName($name) && substr($name, -4) === '.log';
     }
 }
 
@@ -242,7 +254,7 @@ if (!class_exists('celLogLocation')) {
             if ($name === $this->filename) {
                 return $this->mainPath();
             }
-            if (celIsSafeRelativeLogName($name) && substr($name, -4) === '.log') {
+            if (celIsSafeRelativeLogFile($name)) {
                 return $this->fullPath($name);
             }
             $basename = basename(str_replace('\\', '/', $name));
@@ -257,7 +269,7 @@ if (!class_exists('celLogLocation')) {
         protected function canonicalPath($path)
         {
             $value = str_replace('\\', '/', (string)$path);
-            $real = @realpath($value);
+            $real = strpos($value, "\0") === false ? @realpath($value) : false;
             $value = ($real !== false) ? $real : $value;
 
             return (DIRECTORY_SEPARATOR === '\\' || PHP_OS === 'Darwin') ? strtolower($value) : $value;
@@ -292,7 +304,7 @@ if (!class_exists('celLogLocation')) {
                     } else {
                         $relative = $base . $name;
                     }
-                    if ($relative === '' || !celIsSafeRelativeLogName($relative) || substr($relative, -4) !== '.log') {
+                    if ($relative === '' || !celIsSafeRelativeLogFile($relative)) {
                         continue;
                     }
                     if ($this->canonicalPath($fileInfo->getPathname()) === $mainKey) {
