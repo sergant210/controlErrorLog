@@ -413,7 +413,8 @@ check(
 );
 check(
     rendered.web.processorCalls.some(function (call) {
-        return call.action === 'web/get' && call.properties.token === rendered.token;
+        return call.action === 'web/get' && call.properties.includeContent === false
+            && call.properties.token === rendered.token;
     }),
     'plugin web requests config with the session token'
 );

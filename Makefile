@@ -6,7 +6,8 @@ JS_FILES := $(shell git ls-files '*.js')
 test: php-lint php-test js-check js-test diff-check
 
 php-lint:
-	@for f in $(PHP_FILES); do php -l "$$f" >/dev/null || exit 1; done
+	@php -v | head -1
+	@for f in $(PHP_FILES); do php -l "$$f" || exit 1; done
 	@echo "php -l: OK"
 
 php-test:

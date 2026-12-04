@@ -38,17 +38,19 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
         $lastLines = (int)$this->modx->getOption('controlerrorlog.last_lines', null, 15);
         $formatOutput = $this->modx->getOption('controlerrorlog.format_output', null, true);
 
+        // A config-only request (the manager/web bootstrap) needs metadata only:
+        // skip reading, parsing, rendering and cache writes in that case.
         if (file_exists($this->file)) {
             $size = $this->getSize(true);
             if ($this->size >= 1048576) {
                 $tooLarge = true;
-                if ($lastLines > 0) {
+                if ($includeContent && $lastLines > 0) {
                     $content = $this->getLastLines($lastLines);
                 }
-            } else {
+            } elseif ($includeContent) {
                 $content = $formatOutput
                     ? $this->getContent($this->file)
-                    : file_get_contents($this->file);
+                    : $this->getRawContent($this->file);
             }
             if ($this->getSize() > 0) {
                 $empty = false;
@@ -78,6 +80,15 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
         ];
 
         return $this->success('', $response);
+    }
+
+    /**
+     * @param string $file
+     * @return string
+     */
+    protected function getRawContent($file)
+    {
+        return file_get_contents($file);
     }
 
     /**
