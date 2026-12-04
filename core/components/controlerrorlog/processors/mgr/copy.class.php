@@ -13,10 +13,11 @@ class controlErrorLogCopyProcessor extends controlErrorLogProcessor
 
     public function process()
     {
-        $file = $this->getLogFile();
+        $location = celGetLocation($this->modx);
+        $file = $location->mainPath();
         $base = $this->newName($this->getProperty('name', ''));
         $relative = $base;
-        $newFile = $this->getLogFile($relative);
+        $newFile = $location->fullPath($relative);
         $handle = false;
         $index = 0;
         while ($handle === false) {
@@ -31,7 +32,7 @@ class controlErrorLogCopyProcessor extends controlErrorLogProcessor
                     return $this->failure("Error when copying the log file.");
                 }
                 $relative = preg_replace('/\.log$/i', '_' . $index . '.log', $base);
-                $newFile = $this->getLogFile($relative);
+                $newFile = $location->fullPath($relative);
             }
         }
         $input = @fopen($file, 'rb');
@@ -47,7 +48,7 @@ class controlErrorLogCopyProcessor extends controlErrorLogProcessor
         fclose($input);
         fclose($handle);
 
-        $relative = ltrim(str_replace('\\', '/', $relative), '/');
+        $relative = $location->relativeName($newFile);
 
         return $this->success('File "' . basename($newFile) . '" is created!', ['file' => $relative]);
     }

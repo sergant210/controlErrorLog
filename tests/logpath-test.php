@@ -670,5 +670,45 @@ rmdir($backTmp . '/foo/bar');
 rmdir($backTmp . '/foo');
 rmdir($backTmp);
 
+// Prefix-style active target: only its own files must be listed (#38).
+$prefixTmp = sys_get_temp_dir() . '/cel-prefix-test-' . getmypid();
+mkdir($prefixTmp, 0777, true);
+$prefixModx = new modX(['cache_path' => $cachePath], [
+    'target' => 'FILE',
+    'options' => ['filepath' => $prefixTmp . '/cel-prefix-', 'filename' => 'main.log'],
+]);
+file_put_contents($prefixTmp . '/cel-prefix-main.log', "main\n");
+file_put_contents($prefixTmp . '/cel-prefix-copy.log', "copy\n");
+file_put_contents($prefixTmp . '/unrelated.log', "other\n");
+$prefixResponse = (new celSystemErrorLogGetFilesProcessor($prefixModx))->process();
+$prefixIds = [];
+foreach ($prefixResponse['object'] as $file) {
+    $prefixIds[] = $file['id'];
+}
+$check(2, count($prefixIds), 'prefix mode lists exactly the main log and its copy');
+$check(true, in_array('main.log', $prefixIds, true), 'prefix mode returns the main log id');
+$check(true, in_array('copy.log', $prefixIds, true), 'prefix mode strips the prefix from copy ids');
+$check(false, in_array('unrelated.log', $prefixIds, true), 'unrelated parent-directory logs are not listed');
+$check(false, in_array('cel-prefix-main.log', $prefixIds, true), 'the main log is not duplicated');
+$prefixPath = new celLogPathTestProcessor($prefixModx);
+foreach ($prefixIds as $id) {
+    $check(true, is_file($prefixPath->requested($id)), 'prefix id resolves to a real file: ' . $id);
+}
+$prefixCopy = (new controlErrorLogCopyProcessor($prefixModx, ['name' => 'Named']))->process();
+$check(
+    true,
+    strpos($prefixCopy['object']['file'], 'main_') === 0,
+    'copy id is relative to the prefix'
+);
+$check(
+    true,
+    file_exists($prefixTmp . '/cel-prefix-' . $prefixCopy['object']['file']),
+    'copy is created inside the prefix location'
+);
+foreach (glob($prefixTmp . '/*') as $file) {
+    unlink($file);
+}
+rmdir($prefixTmp);
+
 echo $failures ? "\n{$failures} test(s) failed.\n" : "\nAll tests passed.\n";
 exit($failures ? 1 : 0);

@@ -26,111 +26,261 @@ if (!function_exists('celGetLogTargetOptions')) {
     }
 }
 
-if (!function_exists('celGetLogDir')) {
+if (!class_exists('celLogLocation')) {
     /**
-     * Path prefix for the MODX error log.
+     * Resolves and lists the error log location as a single value object.
      *
-     * For an active FILE log target this is the literal filepath option: xPDO
-     * concatenates it with the filename, so it may be a prefix without a
-     * trailing separator. For system settings it is a directory with a trailing
-     * separator. MODX normally resolves {core_path}-style placeholders when it
-     * builds the configuration; they are resolved here too for settings loaded
-     * without that step.
-     *
-     * @param modX $modx
-     * @return string
+     * An active FILE log target may provide a filepath prefix rather than a
+     * directory: xPDO writes filepath . filename literally. In that mode only
+     * files starting with the prefix belong to the location.
      */
+    class celLogLocation
+    {
+        protected $modx;
+        protected $prefix;
+        protected $filename;
+        protected $prefixMode;
+
+        public function __construct($modx)
+        {
+            $this->modx = $modx;
+            $this->prefix = $this->resolvePrefix();
+            $this->filename = $this->resolveFilename();
+            $last = substr($this->prefix, -1);
+            $this->prefixMode = !in_array($last, ['/', '\\', DIRECTORY_SEPARATOR], true)
+                && strpos($this->filename, '/') === false;
+        }
+
+        protected function resolvePrefix()
+        {
+            $options = celGetLogTargetOptions($this->modx);
+            if (isset($options['filepath']) && is_scalar($options['filepath']) && $options['filepath'] !== '') {
+                return (string)$options['filepath'];
+            }
+
+            $default = $this->modx->getOption(xPDO::OPT_CACHE_PATH) . xPDOCacheManager::LOG_DIR;
+            $path = $this->modx->getOption('error_log_filepath', null, $default);
+            if (!is_scalar($path) || empty($path)) {
+                $path = $default;
+            }
+            $modx = $this->modx;
+            $path = preg_replace_callback('/\{([^}]+)\}/', function ($match) use ($modx) {
+                $value = $modx->getOption($match[1]);
+
+                return (is_scalar($value) && $value !== '') ? (string)$value : $match[0];
+            }, (string)$path);
+
+            return rtrim($path, '/\\') . DIRECTORY_SEPARATOR;
+        }
+
+        protected function resolveFilename()
+        {
+            $options = celGetLogTargetOptions($this->modx);
+            if (isset($options['filename']) && is_scalar($options['filename']) && $options['filename'] !== '') {
+                $filename = str_replace('\\', '/', (string)$options['filename']);
+                $segments = [];
+                foreach (explode('/', $filename) as $segment) {
+                    if ($segment === '' || $segment === '.' || $segment === '..') {
+                        continue;
+                    }
+                    $segments[] = $segment;
+                }
+
+                return implode('/', $segments);
+            }
+
+            $filename = $this->modx->getOption('error_log_filename', null, 'error.log');
+            if (!is_scalar($filename) || empty($filename)) {
+                return 'error.log';
+            }
+
+            return (string)$filename;
+        }
+
+        /** @return string */
+        public function prefix()
+        {
+            return $this->prefix;
+        }
+
+        /** @return string */
+        public function filename()
+        {
+            return $this->filename;
+        }
+
+        /** @return bool */
+        public function isPrefixMode()
+        {
+            return $this->prefixMode;
+        }
+
+        /** Full path for a trusted relative name. */
+        public function fullPath($relative)
+        {
+            $relative = is_scalar($relative) ? str_replace('\\', '/', (string)$relative) : '';
+
+            return $this->prefix . ltrim($relative, '/');
+        }
+
+        /** Full path of the configured main log. */
+        public function mainPath()
+        {
+            return $this->fullPath($this->filename);
+        }
+
+        /** Full path for an untrusted request value: only its basename is used. */
+        public function rootPath($name)
+        {
+            $name = is_scalar($name) ? str_replace('\\', '/', (string)$name) : '';
+
+            return $this->prefix . basename($name);
+        }
+
+        /** Directory to scan for log files. */
+        public function directory()
+        {
+            if ($this->prefixMode) {
+                return dirname(rtrim($this->prefix, '/\\'));
+            }
+
+            return dirname($this->mainPath());
+        }
+
+        /** File name prefix used in prefix mode. */
+        public function namePrefix()
+        {
+            return $this->prefixMode ? basename(rtrim($this->prefix, '/\\')) : '';
+        }
+
+        /** Relative id for a full path, inverse of fullPath(). */
+        public function relativeName($fullPath)
+        {
+            $path = str_replace('\\', '/', (string)$fullPath);
+            $prefix = str_replace('\\', '/', $this->prefix);
+            if ($prefix !== '' && strpos($path, $prefix) === 0) {
+                return substr($path, strlen($prefix));
+            }
+
+            return basename($path);
+        }
+
+        /** Safe relative log name from a request. */
+        public function isSafeRelative($name)
+        {
+            if (!is_scalar($name)) {
+                return false;
+            }
+            $name = (string)$name;
+            if ($name === '' || $name[0] === '/' || $name[0] === '\\'
+                || strpos($name, '\\') !== false || strpos($name, "\0") !== false) {
+                return false;
+            }
+            foreach (explode('/', $name) as $part) {
+                if ($part === '' || $part === '.' || $part === '..') {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /** Resolve a request value to a real log path, or an empty string. */
+        public function resolve($name)
+        {
+            $name = is_scalar($name) ? (string)$name : '';
+            if ($name === $this->filename) {
+                return $this->mainPath();
+            }
+            if ($this->isSafeRelative($name) && substr($name, -4) === '.log') {
+                return $this->fullPath($name);
+            }
+            $basename = basename(str_replace('\\', '/', $name));
+            if (substr($basename, -4) !== '.log' && !is_file($this->rootPath($basename))) {
+                return '';
+            }
+
+            return $this->rootPath($basename);
+        }
+
+        /** List the main log and its copies as id/name pairs. */
+        public function listFiles()
+        {
+            $files = [['id' => $this->filename, 'name' => basename(str_replace('\\', '/', $this->filename))]];
+            $directory = $this->directory();
+            if (!is_dir($directory) || !is_readable($directory)) {
+                return $files;
+            }
+
+            $directoryPart = str_replace('\\', '/', dirname($this->filename));
+            $base = ($directoryPart === '.' || $directoryPart === '') ? '' : $directoryPart . '/';
+            $namePrefix = $this->namePrefix();
+            try {
+                foreach (new DirectoryIterator($directory) as $fileInfo) {
+                    if (!$fileInfo->isFile() || $fileInfo->getExtension() !== 'log') {
+                        continue;
+                    }
+                    $name = $fileInfo->getFilename();
+                    if ($this->prefixMode) {
+                        if ($namePrefix === '' || strpos($name, $namePrefix) !== 0) {
+                            continue;
+                        }
+                        $relative = substr($name, strlen($namePrefix));
+                    } else {
+                        $relative = $base . $name;
+                    }
+                    if ($relative === '' || $relative === $this->filename) {
+                        continue;
+                    }
+                    $files[] = ['id' => $relative, 'name' => basename($relative)];
+                }
+            } catch (UnexpectedValueException $e) {
+                // Directory exists but cannot be traversed: return the main log only.
+            }
+
+            return $files;
+        }
+    }
+}
+
+if (!function_exists('celGetLocation')) {
+    /** @param modX $modx @return celLogLocation */
+    function celGetLocation($modx)
+    {
+        return new celLogLocation($modx);
+    }
+}
+
+if (!function_exists('celGetLogDir')) {
+    /** @param modX $modx @return string */
     function celGetLogDir($modx)
     {
-        $options = celGetLogTargetOptions($modx);
-        // xPDO writes to filepath . filename literally for a runtime target:
-        // the filepath may be a prefix rather than a directory, so keep it as is.
-        if (isset($options['filepath']) && is_scalar($options['filepath']) && $options['filepath'] !== '') {
-            return (string)$options['filepath'];
-        }
-
-        $default = $modx->getOption(xPDO::OPT_CACHE_PATH) . xPDOCacheManager::LOG_DIR;
-        $path = $modx->getOption('error_log_filepath', null, $default);
-        if (!is_scalar($path) || empty($path)) {
-            $path = $default;
-        }
-        $path = preg_replace_callback('/\{([^}]+)\}/', function ($match) use ($modx) {
-            $value = $modx->getOption($match[1]);
-
-            return (is_scalar($value) && $value !== '') ? (string)$value : $match[0];
-        }, (string)$path);
-
-        return rtrim($path, '/\\') . DIRECTORY_SEPARATOR;
+        return celGetLocation($modx)->prefix();
     }
 }
 
 if (!function_exists('celGetLogFilename')) {
-    /**
-     * Filename of the MODX error log, relative to the log directory.
-     *
-     * MODX allows subdirectories here, so the value must not be reduced to basename().
-     *
-     * @param modX $modx
-     * @return string
-     */
+    /** @param modX $modx @return string */
     function celGetLogFilename($modx)
     {
-        $options = celGetLogTargetOptions($modx);
-        if (isset($options['filename']) && is_scalar($options['filename']) && $options['filename'] !== '') {
-            // Runtime options may be built from user data: drop traversal segments,
-            // while keeping subdirectories (xPDO accepts both).
-            $filename = str_replace('\\', '/', (string)$options['filename']);
-            $segments = [];
-            foreach (explode('/', $filename) as $segment) {
-                if ($segment === '' || $segment === '.' || $segment === '..') {
-                    continue;
-                }
-                $segments[] = $segment;
-            }
-
-            return implode('/', $segments);
-        }
-
-        $filename = $modx->getOption('error_log_filename', null, 'error.log');
-        if (!is_scalar($filename) || empty($filename)) {
-            return 'error.log';
-        }
-
-        return (string)$filename;
+        return celGetLocation($modx)->filename();
     }
 }
 
 if (!function_exists('celGetLogFile')) {
-    /**
-     * Full path for a relative filename from configuration, a runtime log target
-     * or a generated copy name.
-     *
-     * @param modX $modx
-     * @param string|null $filename
-     * @return string
-     */
+    /** @param modX $modx @param string|null $filename @return string */
     function celGetLogFile($modx, $filename = null)
     {
-        $relative = $filename === null ? celGetLogFilename($modx) : $filename;
-        $relative = is_scalar($relative) ? str_replace('\\', '/', (string)$relative) : '';
-        $relative = ltrim($relative, '/');
+        $location = celGetLocation($modx);
 
-        return celGetLogDir($modx) . $relative;
+        return $location->fullPath($filename === null ? $location->filename() : $filename);
     }
 }
 
 if (!function_exists('celGetLogPath')) {
-    /**
-     * Full path for an untrusted filename from a request: only its basename is honored.
-     *
-     * @param modX $modx
-     * @param string $filename
-     * @return string
-     */
+    /** @param modX $modx @param string $filename @return string */
     function celGetLogPath($modx, $filename = '')
     {
-        $filename = is_scalar($filename) ? (string)$filename : '';
-
-        return celGetLogDir($modx) . basename($filename);
+        return celGetLocation($modx)->rootPath($filename);
     }
 }
