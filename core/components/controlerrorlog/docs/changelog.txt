@@ -20,6 +20,7 @@ Changelog for controlErrorLog.
 - Expanded the CI matrix to PHP 7.4 and 8.0–8.5.
 - Moved log downloads to the usual processor response contract and a shared `api.php` endpoint: denied downloads return JSON errors, the token is sent in the POST body instead of the URL, and permissions on the main log and copies use one policy (#44).
 - Replaced the predictable session token with a cryptographically strong one; both the manager and frontend panels use it (#44).
+- Added an opt-in `includeMessages` response field to `mgr/get` with parsed log entries; it shares one parse with rendering, respects the cache and never leaks into config-only or `web/get` responses (#30).
 
 1.4.6-pl
 ==============

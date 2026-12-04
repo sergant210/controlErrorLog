@@ -6,6 +6,9 @@ include_once dirname(__DIR__) . '/controlerrorlog.php';
  */
 class controlErrorLogGetProcessor extends controlErrorLogProcessor
 {
+    /** Bumped when the parsed message shape changes. */
+    const MESSAGE_VERSION = 1;
+
     /** @var string $file */
     protected $file;
     /** @var int $size */
@@ -20,6 +23,10 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
     protected $compileDir;
     /** @var string|null */
     protected $fileHash;
+    /** @var array $messages Parsed log messages for the current request. */
+    protected $messages = [];
+    /** @var bool $messagesCached Whether the cache entry contains parsed messages. */
+    protected $messagesCached = false;
 
     public function checkPermissions()
     {
@@ -32,6 +39,7 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
         $this->compileDir = MODX_CORE_PATH . 'cache/mgr/controlerrorlog/';
 
         $includeContent = $this->getProperty('includeContent', true);
+        $includeMessages = filter_var($this->getProperty('includeMessages', false), FILTER_VALIDATE_BOOLEAN);
         $this->file = $this->resolveRequestedLog();
         $content = '';
         $size = '0Kb';
@@ -50,9 +58,21 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
                     $content = $this->getLastLines($lastLines);
                 }
             } elseif ($includeContent) {
-                $content = $formatOutput
-                    ? $this->getContent($this->file)
-                    : $this->getRawContent($this->file);
+                if (!$formatOutput && $includeMessages) {
+                    $lines = $this->readLogLines($this->file);
+                    $content = implode('', $lines);
+                    $this->messages = $this->parseMessageLines($lines);
+                } else {
+                    $content = $formatOutput
+                        ? $this->getContent($this->file, $includeMessages)
+                        : $this->getRawContent($this->file);
+                }
+                if ($includeMessages && $formatOutput && $this->fromCache && !$this->messagesCached) {
+                    // Cache entries written before messages were cached still
+                    // have to satisfy an explicit structured-data request.
+                    $this->messages = $this->parseMessages($this->file);
+                    $this->storeCache($content, $this->messages);
+                }
             }
             if ($this->getSize() > 0) {
                 $empty = false;
@@ -80,6 +100,9 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
             'tpl' => $this->getEmptyTpl(),
             'version_class' => (int)$this->modx->getOption('settings_version') === 3 ? 'modx3' : 'modx2',
         ];
+        if ($includeContent && $includeMessages && !$tooLarge) {
+            $response['messages'] = $this->messages;
+        }
 
         return $this->success('', $response);
     }
@@ -95,17 +118,55 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
 
     /**
      * @param string $file
+     * @param bool $includeMessages
      * @return string
      */
-    protected function getContent($file)
+    protected function getContent($file, $includeMessages = false)
     {
         if ($content = $this->getFromCache()) {
             return $content;
         }
-        $generator = $this->readFile($file);
+        $messages = $this->parseMessages($file);
+        $this->messages = $messages;
+        $content = $this->render($messages);
+        $this->storeCache($content, $includeMessages ? $messages : null);
 
+        return $content;
+    }
+
+    /**
+     * Parse the log once for both the rendered output and structured responses.
+     *
+     * @param string $file
+     * @return array
+     */
+    protected function parseMessages($file)
+    {
+        return $this->parseMessageLines($this->readLogLines($file));
+    }
+
+    /**
+     * @param string $file
+     * @return array
+     */
+    protected function readLogLines($file)
+    {
+        $lines = [];
+        foreach ($this->readFile($file) as $line) {
+            $lines[] = $line;
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @param array $lines
+     * @return array
+     */
+    protected function parseMessageLines(array $lines)
+    {
         $messages = [];
-        foreach ($generator as $line) {
+        foreach ($lines as $line) {
             if (preg_match('/^\[(\d{4}-\d{2}-\d{2})\s(\d{2}:\d{2}:\d{2})\]\s+(.+)/s', $line, $match)) {
                 if (isset($logMessage) && is_object($logMessage)) {
                     $this->parseLogMessage($logMessage);
@@ -126,10 +187,7 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
             $messages[] = $logMessage;
         }
 
-        $content = $this->render($messages);
-        $this->storeCache($content);
-
-        return $content;
+        return $messages;
     }
 
     /**
@@ -146,6 +204,8 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
         }
         $this->fromCache = true;
         $this->count = isset($data['count']) ? (int)$data['count'] : 0;
+        $this->messagesCached = array_key_exists('messages', $data) && is_array($data['messages']);
+        $this->messages = $this->messagesCached ? $data['messages'] : [];
 
         return isset($data['content']) ? $data['content'] : '';
     }
@@ -236,6 +296,7 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
             'date_format' => $this->getDateFormat(),
             'lexicon' => $this->getLexiconStrings(),
             'format_output' => $this->getFormatOutput(),
+            'message_version' => self::MESSAGE_VERSION,
         ];
     }
 
@@ -249,17 +310,22 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
 
     /**
      * @param string $content
+     * @param array|null $messages Null omits the field from the cache payload.
      */
-    protected function storeCache($content)
+    protected function storeCache($content, $messages = null)
     {
         if (!$this->canUseCache()) {
             return;
         }
-        $this->modx->getCacheManager()->set(self::CACHE_KEY, [
+        $payload = [
             'signature' => $this->getCacheSignature(),
             'count' => $this->count,
             'content' => $content,
-        ]);
+        ];
+        if ($messages !== null) {
+            $payload['messages'] = $messages;
+        }
+        $this->modx->getCacheManager()->set(self::CACHE_KEY, $payload);
     }
 
     /**
@@ -304,6 +370,9 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
             if (!empty($match[3])) {
                 $this->defExists = true;
             }
+        } else {
+            $logMessage->type = '';
+            $logMessage->message = $logMessage->_content;
         }
         unset($logMessage->_content);
     }
