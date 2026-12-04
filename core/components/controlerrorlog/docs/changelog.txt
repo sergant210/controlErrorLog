@@ -9,6 +9,8 @@ Changelog for controlErrorLog.
 - Clarified that the log panel uses the global MODX date_format setting (#22).
 - Added an optional description for error log copies (#26).
 - Fixed the copy list for log targets that use a filepath prefix instead of a directory (#38).
+- Added a CI gate and one `make test` command; replaced source-text assertions with behavioural tests (#45).
+- Fixed undefined JSON flags when building the frontend inline config (#45).
 
 1.4.6-pl
 ==============
