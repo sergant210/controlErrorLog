@@ -33,7 +33,11 @@ Settings that matter:
 On every run the script compares the MD5 hash of the error log with the hash
 cached by the previous run. The first run only stores the hash. A notification
 is sent when the hash changes afterwards and the log is non-empty; if the log
-was cleared to zero bytes, only the cached hash is refreshed.
+was cleared to zero bytes, only the cached hash is refreshed. The comparison
+and mail sending live in injectable controlErrorLogNotifier, so they are
+unit-tested without a fake global modX or SMTP server. All entry points share
+bootstrap.php, which walks upwards to find config.core.php and also works
+when the site root is deeper than the standard layout.
 
 The log location uses the active FILE log target options when present (they
 override the settings); otherwise it falls back to the MODX error_log_filepath

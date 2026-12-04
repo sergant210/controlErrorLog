@@ -6,6 +6,7 @@
  * Run: php tests/logpath-test.php
  */
 
+require_once __DIR__ . '/checker.php';
 require_once __DIR__ . '/stubs.php';
 
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/logpath.php';
@@ -82,17 +83,7 @@ class celGetSpyProcessor extends controlErrorLogGetProcessor
     }
 }
 
-$failures = 0;
-$check = function ($expected, $actual, $name) use (&$failures) {
-    if ($expected === $actual) {
-        echo "ok - {$name}\n";
-    } else {
-        $failures++;
-        echo "not ok - {$name}\n";
-        echo "  expected: " . var_export($expected, true) . "\n";
-        echo "  actual:   " . var_export($actual, true) . "\n";
-    }
-};
+$check = celTestMakeChecker($failures);
 
 $cachePath = '/site/core/cache/';
 $defaultDir = $cachePath . 'logs/';
