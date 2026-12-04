@@ -186,14 +186,7 @@ class celCacheTestGetProcessor extends controlErrorLogGetProcessor
     {
         $this->renderCalls++;
 
-        return 'HTML:' . md5(serialize([
-            $this->getFileHash(),
-            $this->getTemplateName(),
-            $this->getDateFormat(),
-            $this->getLexiconStrings(),
-            (bool)$this->modx->getOption('controlerrorlog.format_output', null, true),
-            count($data),
-        ]));
+        return 'HTML:' . $this->getCacheSignature();
     }
 }
 

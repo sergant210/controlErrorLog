@@ -35,16 +35,6 @@ abstract class controlErrorLogProcessor extends modProcessor
         return (bool)$this->modx->getOption('controlerrorlog.cache_table', null, false);
     }
 
-    /**
-     * Cache manager accessor; subclasses can inject a test double here.
-     *
-     * @return mixed
-     */
-    protected function getCacheManager()
-    {
-        return $this->modx->getCacheManager();
-    }
-
     protected function getLogFilename()
     {
         return celGetLogFilename($this->modx);

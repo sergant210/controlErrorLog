@@ -33,7 +33,7 @@ class controlErrorLogClearProcessor extends controlErrorLogProcessor
             } else {
                 $success = file_put_contents($file, $content);
                 if ($this->isCacheEnabled()) {
-                    $this->getCacheManager()->delete(self::CACHE_KEY);
+                    $this->modx->getCacheManager()->delete(self::CACHE_KEY);
                 }
             }
             if ($success === false) {

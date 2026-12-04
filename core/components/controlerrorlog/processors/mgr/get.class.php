@@ -38,7 +38,7 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
         $empty = true;
         $tooLarge = false;
         $lastLines = (int)$this->modx->getOption('controlerrorlog.last_lines', null, 15);
-        $formatOutput = $this->modx->getOption('controlerrorlog.format_output', null, true);
+        $formatOutput = $this->getFormatOutput();
 
         // A config-only request (the manager/web bootstrap) needs metadata only:
         // skip reading, parsing, rendering and cache writes in that case.
@@ -137,10 +137,10 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
      */
     protected function getFromCache()
     {
-        if (!$this->isCacheEnabled() || !file_exists($this->file)) {
+        if (!$this->canUseCache()) {
             return '';
         }
-        $data = $this->getCacheManager()->get(self::CACHE_KEY);
+        $data = $this->modx->getCacheManager()->get(self::CACHE_KEY);
         if (!is_array($data) || !isset($data['signature']) || $data['signature'] !== $this->getCacheSignature()) {
             return '';
         }
@@ -168,11 +168,27 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
     }
 
     /**
+     * @return bool
+     */
+    protected function getFormatOutput()
+    {
+        return (bool)$this->modx->getOption('controlerrorlog.format_output', null, true);
+    }
+
+    /**
      * @return string
      */
     protected function getDateFormat()
     {
         return $this->modx->getOption('date_format', null, '%d.%m.%Y', true);
+    }
+
+    /**
+     * @return bool
+     */
+    protected function canUseCache()
+    {
+        return $this->isCacheEnabled() && file_exists($this->file);
     }
 
     /**
@@ -218,7 +234,7 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
             'template' => file_exists($templatePath) ? md5_file($templatePath) : '',
             'date_format' => $this->getDateFormat(),
             'lexicon' => $this->getLexiconStrings(),
-            'format_output' => (bool)$this->modx->getOption('controlerrorlog.format_output', null, true),
+            'format_output' => $this->getFormatOutput(),
         ]));
     }
 
@@ -227,12 +243,11 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
      */
     protected function storeCache($content)
     {
-        if (!$this->isCacheEnabled() || !file_exists($this->file)) {
+        if (!$this->canUseCache()) {
             return;
         }
-        $this->getCacheManager()->set(self::CACHE_KEY, [
+        $this->modx->getCacheManager()->set(self::CACHE_KEY, [
             'signature' => $this->getCacheSignature(),
-            'hash' => $this->getFileHash(),
             'count' => $this->count,
             'content' => $content,
         ]);
