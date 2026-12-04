@@ -17,16 +17,35 @@ class controlErrorLogCopyProcessor extends controlErrorLogProcessor
         $base = $this->newName($this->getProperty('name', ''));
         $relative = $base;
         $newFile = $this->getLogFile($relative);
-        $index = 1;
-        while (file_exists($newFile)) {
-            $relative = preg_replace('/\.log$/i', '_' . $index . '.log', $base);
-            $newFile = $this->getLogFile($relative);
-            $index++;
+        $handle = false;
+        $index = 0;
+        while ($handle === false) {
+            $directory = dirname($newFile);
+            if (!is_dir($directory) && !@mkdir($directory, 0777, true)) {
+                return $this->failure("Error when copying the log file.");
+            }
+            $handle = @fopen($newFile, 'x');
+            if ($handle === false) {
+                $index++;
+                if ($index > 1000) {
+                    return $this->failure("Error when copying the log file.");
+                }
+                $relative = preg_replace('/\.log$/i', '_' . $index . '.log', $base);
+                $newFile = $this->getLogFile($relative);
+            }
         }
+        $input = @fopen($file, 'rb');
+        if ($input === false || stream_copy_to_stream($input, $handle) === false) {
+            if ($input !== false) {
+                fclose($input);
+            }
+            fclose($handle);
+            @unlink($newFile);
 
-        if (!copy($file, $newFile)) {
             return $this->failure("Error when copying the log file.");
         }
+        fclose($input);
+        fclose($handle);
 
         $relative = ltrim(str_replace('\\', '/', $relative), '/');
 
@@ -94,10 +113,14 @@ class controlErrorLogCopyProcessor extends controlErrorLogProcessor
         $timestamp = date('dmY_His');
         $description = $this->cleanDescription($description);
         $filename = $this->getLogFilename();
-        $dir = dirname($filename);
-        if ($dir === '.' || strpos($dir, '..') !== false) {
-            $dir = '';
+        $parts = [];
+        foreach (explode('/', str_replace('\\', '/', dirname($filename))) as $part) {
+            if ($part === '' || $part === '.' || $part === '..') {
+                continue;
+            }
+            $parts[] = $part;
         }
+        $dir = implode('/', $parts);
         $prefix = pathinfo($filename, PATHINFO_FILENAME);
         $name = "{$prefix}_{$timestamp}" . ($description === '' ? '' : '_' . $description) . '.log';
         if (strlen($name) > 240) {

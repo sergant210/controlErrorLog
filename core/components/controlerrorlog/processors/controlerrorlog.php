@@ -40,8 +40,9 @@ abstract class controlErrorLogProcessor extends modProcessor
         if (!is_scalar($name)) {
             return false;
         }
-        $name = str_replace('\\', '/', (string)$name);
-        if ($name === '' || $name[0] === '/' || strpos($name, "\0") !== false) {
+        $name = (string)$name;
+        if ($name === '' || $name[0] === '/' || $name[0] === '\\'
+            || strpos($name, '\\') !== false || strpos($name, "\0") !== false) {
             return false;
         }
         foreach (explode('/', $name) as $part) {
@@ -64,11 +65,18 @@ abstract class controlErrorLogProcessor extends modProcessor
     protected function getRequestedLogFile($file)
     {
         $file = is_scalar($file) ? (string)$file : '';
-        if ($file === $this->getLogFilename() || $this->isSafeRelativeLogName($file)) {
+        if ($file === $this->getLogFilename()) {
+            return $this->getLogFile();
+        }
+        if ($this->isSafeRelativeLogName($file) && substr($file, -4) === '.log') {
             return $this->getLogFile($file);
         }
+        $basename = basename($file);
+        if (substr($basename, -4) !== '.log' && !is_file($this->getLogPath($basename))) {
+            return '';
+        }
 
-        return $this->getLogPath(basename($file));
+        return $this->getLogPath($basename);
     }
 }
 
