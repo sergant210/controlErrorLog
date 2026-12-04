@@ -3,6 +3,8 @@
 /**
  * Base controlErrorLog processor
  */
+include_once dirname(__DIR__) . '/logpath.php';
+
 abstract class controlErrorLogProcessor extends modProcessor
 {
     protected function checkToken()
@@ -12,9 +14,36 @@ abstract class controlErrorLogProcessor extends modProcessor
         return isset($_SESSION['controlerrorlog']['token']) && hash_equals($token, $_SESSION['controlerrorlog']['token']);
     }
 
+    protected function getLogFilename()
+    {
+        return celGetLogFilename($this->modx);
+    }
+
+    protected function getLogFile($filename = null)
+    {
+        return celGetLogFile($this->modx, $filename);
+    }
+
     protected function getLogPath($filename = '')
     {
-        return $this->modx->getOption(xPDO::OPT_CACHE_PATH) . xPDOCacheManager::LOG_DIR . basename($filename);
+        return celGetLogPath($this->modx, $filename);
+    }
+
+    /**
+     * Resolve a filename received from a request. The configured main log name
+     * is trusted (it may contain a subdirectory); any other value is reduced
+     * to its basename.
+     *
+     * @param string $file
+     * @return string
+     */
+    protected function getRequestedLogFile($file)
+    {
+        $file = is_scalar($file) ? (string)$file : '';
+
+        return $file === $this->getLogFilename()
+            ? $this->getLogFile()
+            : $this->getLogPath(basename($file));
     }
 }
 

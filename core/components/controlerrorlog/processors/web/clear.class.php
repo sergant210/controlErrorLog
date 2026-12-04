@@ -16,7 +16,7 @@ class controlErrorLogWebClearProcessor extends controlErrorLogProcessor
 
     public function process()
     {
-        $this->setProperty('file', 'error.log');
+        $this->setProperty('file', $this->getLogFilename());
         $path = dirname(__DIR__) . '/';
         /** @var modProcessorResponse $response */
         $response = $this->modx->runProcessor('mgr/clear', $this->getProperties(), ['processors_path' => $path]);

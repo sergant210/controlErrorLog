@@ -13,8 +13,8 @@ class controlErrorLogCopyProcessor extends controlErrorLogProcessor
 
     public function process()
     {
-        $file = $this->getLogPath('error.log');
-        $newFile = $this->getLogPath($this->newName());
+        $file = $this->getLogFile();
+        $newFile = $this->getLogFile($this->newName());
 
         if (!copy($file, $newFile)) {
             return $this->failure("Error when copying the log file.");
@@ -26,7 +26,12 @@ class controlErrorLogCopyProcessor extends controlErrorLogProcessor
     public function newName()
     {
         $timestamp = date('dmY_His');
-        return "error_{$timestamp}.log";
+        $filename = $this->getLogFilename();
+        $dir = dirname($filename);
+        $prefix = pathinfo($filename, PATHINFO_FILENAME);
+        $name = "{$prefix}_{$timestamp}.log";
+
+        return ($dir === '.' ? '' : $dir . '/') . $name;
     }
 }
 

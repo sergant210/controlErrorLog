@@ -17,7 +17,7 @@ class controlErrorLogDownloadProcessor extends controlErrorLogProcessor
 
     public function process()
     {
-        $file = $this->getLogPath($this->getProperty('file', 'error.log'));
+        $file = $this->getRequestedLogFile($this->getProperty('file', $this->getLogFilename()));
         if (!file_exists($file)) {
             return $this->failure();
         }

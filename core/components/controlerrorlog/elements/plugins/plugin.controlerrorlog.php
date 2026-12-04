@@ -6,7 +6,12 @@ switch ($modx->event->name) {
             $modx->controller->addLexiconTopic('controlerrorlog:default');
             $assetsUrl = $modx->getOption('controlerrorlog_assets_url', null, $modx->getOption('assets_url') . 'components/controlerrorlog/') ;
             $modx->controller->addCss($assetsUrl . 'css/mgr/main.css');
-            $modx->controller->addJavascript($assetsUrl . 'js/mgr/cel.default.js');
+            $jsFile = $assetsUrl . 'js/mgr/cel.default.js';
+            $jsPath = $modx->getOption('assets_path') . 'components/controlerrorlog/js/mgr/cel.default.js';
+            if (file_exists($jsPath)) {
+                $jsFile .= '?v=' . filemtime($jsPath);
+            }
+            $modx->controller->addJavascript($jsFile);
 
 
             $path = $modx->getOption('controlerrorlog_core_path', null, $modx->getOption('core_path') . 'components/controlerrorlog/') . 'processors/';
