@@ -10,7 +10,8 @@ make test
 
 - `php -l` по всем PHP-файлам репозитория;
 - `tests/logpath-test.php` — резолвинг путей, копий и прав, проверки токена в web-процессорах;
-- `tests/token-test.php` — валидация токена, приведение скаляров и порядок аргументов `hash_equals()` (#40);
+- `tests/token-test.php` — валидация токена и порядок аргументов `hash_equals()` (#40);
+- `tests/api-test.php` — реальные ответы `api.php` (403 JSON, отсутствие TypeError) в изолированных процессах (#40);
 - `node --check` по всем JS-файлам;
 - `tests/controlerrorlog-global-test.js` — инициализация глобального `controlErrorLog` и поведение инлайн-конфигов плагина;
 - `git diff --check`.

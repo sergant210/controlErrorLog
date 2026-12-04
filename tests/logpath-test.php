@@ -1055,6 +1055,22 @@ $check(false, (new controlErrorLogWebGetProcessor($tokenModx, ['token' => 'wrong
 $check(true, (new controlErrorLogWebClearProcessor($tokenModx, ['token' => 'server-secret']))->checkPermissions(), 'web/clear accepts a valid token');
 $check(false, (new controlErrorLogWebClearProcessor($tokenModx, ['token' => null]))->checkPermissions(), 'web/clear rejects a null token');
 $check(false, (new controlErrorLogWebClearProcessor($tokenModx, ['token' => 'wrong']))->checkPermissions(), 'web/clear rejects a wrong token');
+
+class celWebTokenOrderSpy extends controlErrorLogWebGetProcessor
+{
+    public static $arguments = [];
+
+    protected function tokenMatches($secret, $candidate)
+    {
+        self::$arguments = [$secret, $candidate];
+
+        return true;
+    }
+}
+$_SESSION['controlerrorlog']['token'] = 'session-secret';
+celWebTokenOrderSpy::$arguments = [];
+(new celWebTokenOrderSpy($tokenModx, ['token' => 'request-token']))->checkPermissions();
+$check(['session-secret', 'request-token'], celWebTokenOrderSpy::$arguments, 'checkToken passes the session token as the known string');
 unset($_SESSION['controlerrorlog']);
 
 file_put_contents($bootLog, '');

@@ -1,23 +1,26 @@
 <?php
 
 /**
- * Return an API response as JSON with the given HTTP status.
+ * Return an API response as JSON. A zero status leaves the default HTTP code.
  *
  * @param int $status
  * @param array $response
  */
 function celApiRespond($status, array $response)
 {
-    http_response_code($status);
+    if ($status > 0) {
+        http_response_code($status);
+    }
     header('Content-Type: application/json; charset=utf-8');
     @session_write_close();
     exit(json_encode($response));
 }
 
-$action = isset($_POST['action']) && is_string($_POST['action']) && $_POST['action'] !== '' ? $_POST['action'] : '';
-if ($action === '') {
-    celApiRespond(403, ['success' => false, 'message' => 'Access denied']);
+if (empty($_POST['action'])) {
+    header("HTTP/1.1 403 Forbidden");
+    exit('Access denied');
 }
+$action = $_POST['action'];
 
 if (!file_exists($_SERVER['DOCUMENT_ROOT'] . '/config.core.php')) {
     header("HTTP/1.1 500 Internal Server Error");
@@ -35,11 +38,10 @@ $modx->lexicon->load('core:default');
 $corePath = $modx->getOption('controlerrorlog_core_path', null, $modx->getOption('core_path') . 'components/controlerrorlog/');
 require_once $corePath . 'token.php';
 
-$token = \controlErrorLog\TokenGuard::normalize(isset($_POST['token']) ? $_POST['token'] : null);
-if ($token === null) {
+$token = isset($_POST['token']) ? $_POST['token'] : null;
+if (!controlErrorLogTokenGuard::isToken($token)) {
     celApiRespond(403, ['success' => false, 'message' => 'Access denied']);
 }
-$_POST['token'] = $token;
 
 $path = $corePath . 'processors/';
 
@@ -59,4 +61,4 @@ switch ($action) {
 
 $response = $result->response;
 unset($response['total'], $response['errors']);
-celApiRespond($result->isError() ? 403 : 200, $response);
+celApiRespond($result->isError() ? 403 : 0, $response);
