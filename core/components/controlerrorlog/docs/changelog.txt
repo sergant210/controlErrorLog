@@ -12,6 +12,7 @@ Changelog for controlErrorLog.
 - Added a CI gate and one `make test` command; replaced source-text assertions with behavioural tests (#45).
 - Fixed undefined JSON flags when building the frontend inline config (#45).
 - Skipped log reading and rendering for config-only manager and frontend requests (#39).
+- Fixed a token validation TypeError on the public API endpoint (#40).
 
 1.4.6-pl
 ==============

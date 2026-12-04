@@ -234,6 +234,7 @@ require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/copy.class.php';
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/get.class.php';
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/web/get.class.php';
+require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/web/clear.class.php';
 
 class celLogPathTestProcessor extends controlErrorLogProcessor
 {
@@ -1043,6 +1044,34 @@ $check(false, $webModx->processorCalls[0]['properties']['includeContent'], 'web/
 $check('web-token', $webModx->processorCalls[0]['properties']['token'], 'web/get passes the token through');
 $check('', $webResponse['object']['log'], 'web/get response has no log content');
 $check(0, $webResponse['object']['messages_count'], 'web/get response has no message count');
+
+// Both web processors must reject malformed tokens via the shared guard (#40).
+$_SESSION['controlerrorlog']['token'] = 'server-secret';
+$tokenModx = new modX();
+$check(true, (new controlErrorLogWebGetProcessor($tokenModx, ['token' => 'server-secret']))->checkPermissions(), 'web/get accepts a valid token');
+$check(false, (new controlErrorLogWebGetProcessor($tokenModx, ['token' => ['1']]))->checkPermissions(), 'web/get rejects an array token');
+$check(false, (new controlErrorLogWebGetProcessor($tokenModx))->checkPermissions(), 'web/get rejects a missing token');
+$check(false, (new controlErrorLogWebGetProcessor($tokenModx, ['token' => 'wrong']))->checkPermissions(), 'web/get rejects a wrong token');
+$check(true, (new controlErrorLogWebClearProcessor($tokenModx, ['token' => 'server-secret']))->checkPermissions(), 'web/clear accepts a valid token');
+$check(false, (new controlErrorLogWebClearProcessor($tokenModx, ['token' => null]))->checkPermissions(), 'web/clear rejects a null token');
+$check(false, (new controlErrorLogWebClearProcessor($tokenModx, ['token' => 'wrong']))->checkPermissions(), 'web/clear rejects a wrong token');
+
+class celWebTokenOrderSpy extends controlErrorLogWebGetProcessor
+{
+    public static $arguments = [];
+
+    protected function tokenMatches($secret, $candidate)
+    {
+        self::$arguments = [$secret, $candidate];
+
+        return true;
+    }
+}
+$_SESSION['controlerrorlog']['token'] = 'session-secret';
+celWebTokenOrderSpy::$arguments = [];
+(new celWebTokenOrderSpy($tokenModx, ['token' => 'request-token']))->checkPermissions();
+$check(['session-secret', 'request-token'], celWebTokenOrderSpy::$arguments, 'checkToken passes the session token as the known string');
+unset($_SESSION['controlerrorlog']);
 
 file_put_contents($bootLog, '');
 clearstatcache(true, $bootLog);

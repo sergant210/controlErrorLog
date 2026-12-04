@@ -1,9 +1,9 @@
-.PHONY: test php-lint php-test js-check js-test diff-check
+.PHONY: test php-lint php-test php-token-test php-api-test js-check js-test diff-check
 
 PHP_FILES := $(shell git ls-files '*.php')
 JS_FILES := $(shell git ls-files '*.js')
 
-test: php-lint php-test js-check js-test diff-check
+test: php-lint php-test php-token-test php-api-test js-check js-test diff-check
 
 php-lint:
 	@php -v | head -1
@@ -12,6 +12,12 @@ php-lint:
 
 php-test:
 	php tests/logpath-test.php
+
+php-token-test:
+	php tests/token-test.php
+
+php-api-test:
+	php tests/api-test.php
 
 js-check:
 	@for f in $(JS_FILES); do node --check "$$f" || exit 1; done
