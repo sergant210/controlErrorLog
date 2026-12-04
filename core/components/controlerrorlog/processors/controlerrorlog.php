@@ -51,17 +51,6 @@ abstract class controlErrorLogProcessor extends modProcessor
     }
 
     /**
-     * Check that a request value is a safe relative path inside the log directory.
-     *
-     * @param mixed $name
-     * @return bool
-     */
-    protected function isSafeRelativeLogName($name)
-    {
-        return celGetLocation($this->modx)->isSafeRelative($name);
-    }
-
-    /**
      * Resolve a filename received from a request. The configured main log name
      * and safe relative paths (e.g. copies in a subdirectory) are trusted;
      * everything else is reduced to its basename.

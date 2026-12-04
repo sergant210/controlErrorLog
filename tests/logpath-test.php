@@ -38,6 +38,7 @@ class celLogPathTestProcessor extends controlErrorLogProcessor
     {
         return $this->getRequestedLogFile($file);
     }
+
 }
 
 class celGetSpyProcessor extends controlErrorLogGetProcessor
@@ -628,6 +629,109 @@ foreach ((new celSystemErrorLogGetFilesProcessor($dotModx))->process()['object']
 $check(['error.log'], $dotIds, './ segments do not create a duplicate id');
 unlink($dotTmp . '/error.log');
 rmdir($dotTmp);
+
+// One relative-name policy for runtime, configured and request names (#42).
+$policyTmp = sys_get_temp_dir() . '/cel-policy-test-' . getmypid();
+mkdir($policyTmp . '/archive', 0777, true);
+$policyModx = new modX([
+    'cache_path' => $cachePath,
+    'error_log_filepath' => $policyTmp . '/',
+    'error_log_filename' => 'archive/./main.log',
+]);
+file_put_contents($policyTmp . '/archive/main.log', "policy\n");
+$policyProcessor = new celLogPathTestProcessor($policyModx);
+
+$normalizeCases = [
+    ['', ''],
+    ['.', ''],
+    ['..', ''],
+    ['\\', ''],
+    ["a\0b.log", "a\0b.log"],
+    ['a//b.log', 'a/b.log'],
+    ['./b.log', 'b.log'],
+    ['a/../b.log', 'b.log'],
+    ['../b.log', 'b.log'],
+    ['a\\b.log', 'a/b.log'],
+];
+foreach ($normalizeCases as $case) {
+    $label = var_export($case[0], true);
+    $expectedName = $case[1] === '' ? 'error.log' : $case[1];
+    $check($case[1], celNormalizeRelativeLogName($case[0]), 'normalize: ' . $label);
+
+    $runtimeModx = new modX(['cache_path' => $cachePath], [
+        'target' => 'FILE',
+        'options' => ['filename' => $case[0]],
+    ]);
+    $check($expectedName, celGetLogFilename($runtimeModx), 'runtime name: ' . $label);
+
+    $configuredModx = new modX([
+        'cache_path' => $cachePath,
+        'error_log_filepath' => $policyTmp . '/',
+        'error_log_filename' => $case[0],
+    ]);
+    $check($expectedName, celGetLogFilename($configuredModx), 'configured name: ' . $label);
+    $check(
+        $policyTmp . '/' . $case[1],
+        celGetLogFile($configuredModx, $case[0]),
+        'trusted resolver: ' . $label
+    );
+
+    $copyName = (new controlErrorLogCopyProcessor($configuredModx))->newName('desc');
+    $expectedDir = celRelativeLogDirectory($case[0]);
+    $copyInDirectory = $expectedDir === ''
+        ? strpos($copyName, '/') === false
+        : strpos($copyName, $expectedDir . '/') === 0;
+    $check(true, $copyInDirectory, 'copy directory: ' . $label);
+
+    $filesModx = new modX([
+        'cache_path' => $cachePath,
+        'error_log_filepath' => $policyTmp . '/',
+        'error_log_filename' => $case[0],
+    ], null, new celTestNoWriteCacheManager());
+    $fileIds = [];
+    foreach ((new celSystemErrorLogGetFilesProcessor($filesModx))->process()['object'] as $file) {
+        $fileIds[] = $file['id'];
+    }
+    $check([$expectedName], $fileIds, 'getfiles id: ' . $label);
+}
+$check('archive', celRelativeLogDirectory('archive/./main.log'), 'configured dot segment normalizes the directory');
+$check('', celRelativeLogDirectory('./main.log'), 'dot-only directory is empty');
+$check('a', celRelativeLogDirectory('a\\main.log'), 'backslashes normalize in directories');
+
+$safeCases = [
+    ['b.log', true],
+    ['archive/b.log', true],
+    ['./b.log', false],
+    ['../b.log', false],
+    ['a/../b.log', false],
+    ['a//b.log', false],
+    ['a\\b.log', false],
+    ["a\0b.log", false],
+];
+foreach ($safeCases as $case) {
+    $label = var_export($case[0], true);
+    $check($case[1], celIsSafeRelativeLogName($case[0]), 'safe primitive: ' . $label);
+    $expected = $case[1]
+        ? $policyTmp . '/' . $case[0]
+        : $policyTmp . '/' . basename(str_replace('\\', '/', $case[0]));
+    $check($expected, $policyProcessor->requested($case[0]), 'request resolution agrees: ' . $label);
+}
+$check(false, celIsSafeRelativeLogName(''), 'empty name is not safe');
+$check('', $policyProcessor->requested('/etc/passwd'), 'absolute request is still rejected');
+
+$copyName = (new controlErrorLogCopyProcessor($policyModx))->newName('desc');
+$check(true, strpos($copyName, 'archive/') === 0, 'copy uses the normalized configured directory');
+$check(false, strpos($copyName, '/./') !== false, 'copy name has no literal dot segment');
+
+$policyIds = [];
+foreach ((new celSystemErrorLogGetFilesProcessor($policyModx))->process()['object'] as $file) {
+    $policyIds[] = $file['id'];
+}
+$check(['archive/main.log'], $policyIds, 'getfiles normalizes configured dot segments in ids');
+
+unlink($policyTmp . '/archive/main.log');
+rmdir($policyTmp . '/archive');
+rmdir($policyTmp);
 
 // A filepath with a trailing separator is a directory, not a prefix.
 $dirTmp = sys_get_temp_dir() . '/cel-dir-target-test-' . getmypid();

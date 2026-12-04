@@ -114,14 +114,7 @@ class controlErrorLogCopyProcessor extends controlErrorLogProcessor
         $timestamp = date('dmY_His');
         $description = $this->cleanDescription($description);
         $filename = $this->getLogFilename();
-        $parts = [];
-        foreach (explode('/', str_replace('\\', '/', dirname($filename))) as $part) {
-            if ($part === '' || $part === '.' || $part === '..') {
-                continue;
-            }
-            $parts[] = $part;
-        }
-        $dir = implode('/', $parts);
+        $dir = celRelativeLogDirectory($filename);
         $prefix = pathinfo($filename, PATHINFO_FILENAME);
         $name = "{$prefix}_{$timestamp}" . ($description === '' ? '' : '_' . $description) . '.log';
         if (strlen($name) > 240) {

@@ -34,6 +34,10 @@ It's very useful in development mode. It's available only for users authenticate
 
 The log panel uses the global MODX **date_format** setting (strftime style). The obsolete `controlerrorlog.date_format` setting has been removed; delete any leftover record manually when upgrading.
 
+## Error log paths
+
+Runtime names (from `setLogTarget()`) and the configured `error_log_filename` use the same normalization: backslashes become slashes, empty and `.` segments are dropped, and `..` is resolved against the previous segment. Names received from a request are stricter: they must be non-empty relative paths with single slashes and no `.`, `..`, empty segments or NUL bytes. An unsafe value falls back to its basename inside the configured log directory when that basename ends in `.log` or an existing file with that basename is present; otherwise the request is rejected. Trusted relative names are resolved through `celGetLogFile()` and the same location resolver; unsafe request values are not.
+
 ## Cron task
 Use the script *core/components/controlerrorlog/cron/checkerrorlog.php* to check the error log for new errors. Set **admin_email** first; the cron script does not use **control_frontend** or **enable**.
 
