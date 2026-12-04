@@ -20,7 +20,7 @@ class celSystemErrorLogGetFilesProcessor extends controlErrorLogProcessor
             $this->modx->cacheManager->writeFile($logPath, '');
         }
         $files = [['id' => $logFile, 'name' => basename($logFile)]];
-        $logDir = $this->getLogPath();
+        $logDir = dirname($this->getLogFile());
         if (is_dir($logDir) && is_readable($logDir)) {
             try {
                 foreach (new DirectoryIterator($logDir) as $fileInfo) {

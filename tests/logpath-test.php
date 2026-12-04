@@ -6,6 +6,10 @@
  * Run: php tests/logpath-test.php
  */
 
+if (!defined('MODX_CORE_PATH')) {
+    define('MODX_CORE_PATH', '/site/core/');
+}
+
 class xPDO
 {
     const OPT_CACHE_PATH = 'cache_path';
@@ -39,17 +43,65 @@ class celTestCacheManager
     }
 }
 
+class celTestOptions implements ArrayAccess
+{
+    private $data;
+
+    public function __construct(array $data)
+    {
+        $this->data = $data;
+    }
+
+    #[\ReturnTypeWillChange]
+    public function offsetExists($offset)
+    {
+        return isset($this->data[$offset]);
+    }
+
+    #[\ReturnTypeWillChange]
+    public function offsetGet($offset)
+    {
+        return isset($this->data[$offset]) ? $this->data[$offset] : null;
+    }
+
+    #[\ReturnTypeWillChange]
+    public function offsetSet($offset, $value)
+    {
+        $this->data[$offset] = $value;
+    }
+
+    #[\ReturnTypeWillChange]
+    public function offsetUnset($offset)
+    {
+        unset($this->data[$offset]);
+    }
+}
+
+class celTestLexicon
+{
+    public function load($topic)
+    {
+        return true;
+    }
+}
+
 class modX
 {
     protected $config;
 
+    /** @var celTestLexicon */
+    public $lexicon;
+
     /** @var celTestCacheManager */
     public $cacheManager;
+    protected $logTarget;
 
-    public function __construct(array $config = [])
+    public function __construct(array $config = [], $logTarget = null)
     {
         $this->config = $config;
+        $this->logTarget = $logTarget;
         $this->cacheManager = new celTestCacheManager();
+        $this->lexicon = new celTestLexicon();
     }
 
     /** Mirrors xPDO::getOption() semantics, including $skipEmpty. */
@@ -72,6 +124,11 @@ class modX
         }
 
         return $option;
+    }
+
+    public function getLogTarget()
+    {
+        return $this->logTarget;
     }
 
     public function hasPermission($permission)
@@ -128,6 +185,7 @@ require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/con
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/getfiles.class.php';
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/clear.class.php';
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/copy.class.php';
+require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/get.class.php';
 
 class celLogPathTestProcessor extends controlErrorLogProcessor
 {
@@ -272,6 +330,109 @@ $check('/var/log/archive/site_errors.log', $processor->file(), 'processor uses c
 $check('/var/log/archive/site_errors.log', $processor->requested('archive/site_errors.log'), 'configured name is trusted');
 $check('/var/log/evil.log', $processor->requested('../../evil.log'), 'request name is still reduced to basename');
 
+// Active log target set at runtime via setLogTarget() has priority over system settings.
+$settingConfig = [
+    'cache_path' => $cachePath,
+    'error_log_filepath' => '/setting/logs/',
+    'error_log_filename' => 'setting.log',
+];
+$target = ['target' => 'FILE', 'options' => ['filepath' => '/runtime/logs/', 'filename' => 'runtime.log']];
+
+$check(
+    '/runtime/logs/runtime.log',
+    celGetLogFile(new modX($settingConfig, $target)),
+    'active FILE target overrides error_log_filepath and error_log_filename'
+);
+$check(
+    '/runtime/logs' . DIRECTORY_SEPARATOR,
+    celGetLogPath(new modX($settingConfig, $target), ''),
+    'active target filepath is used for the log directory'
+);
+$check(
+    '/runtime/logs/other.log',
+    celGetLogPath(new modX($settingConfig, $target), '../other.log'),
+    'request filename is still reduced to basename with an active target'
+);
+$check(
+    '/setting/logs/setting.log',
+    celGetLogFile(new modX($settingConfig, 'FILE')),
+    'string log target falls back to settings'
+);
+$check(
+    '/setting/logs/setting.log',
+    celGetLogFile(new modX($settingConfig, ['options' => $target['options']])),
+    'target without the FILE marker falls back to settings'
+);
+$check(
+    '/setting/logs/setting.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'ECHO', 'options' => $target['options']])),
+    'non-FILE target falls back to settings'
+);
+$check(
+    '/setting/logs/runtime.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filename' => 'runtime.log']])),
+    'partial target options override only the matching setting'
+);
+$check(
+    '/runtime/logs/setting.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => '/runtime/logs/']])),
+    'empty target filename falls back to the setting'
+);
+$check(
+    '/setting/logs/runtime.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => ['/runtime/logs/'], 'filename' => 'runtime.log']])),
+    'non-scalar target filepath falls back to the setting'
+);
+$check(
+    '/runtime/logsruntime.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => '/runtime/logs', 'filename' => 'runtime.log']])),
+    'runtime target filepath is concatenated literally, without adding a separator'
+);
+$check(
+    '{cache_path}logs/runtime.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => '{cache_path}logs/', 'filename' => 'runtime.log']])),
+    'placeholders in a runtime target filepath are not resolved (xPDO writes them literally)'
+);
+$check(
+    'C:\\logs\\runtime.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => 'C:\\logs\\', 'filename' => 'runtime.log']])),
+    'windows runtime target filepath is used literally'
+);
+$check(
+    '/runtime/logs/archive/runtime.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => '/runtime/logs/', 'filename' => 'archive/runtime.log']])),
+    'active target filename may contain a subdirectory'
+);
+$check(
+    '/runtime/logs/runtime.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filename' => '../../runtime.log', 'filepath' => '/runtime/logs/']])),
+    'traversal segments are stripped from runtime target filenames'
+);
+$check(
+    '/setting/logs/setting.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => []])),
+    'empty target options fall back to settings'
+);
+$check(
+    '/runtime/logs/runtime.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => new celTestOptions($target['options'])])),
+    'ArrayAccess target options are supported'
+);
+$check(
+    '/runtime/logs/0',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => '/runtime/logs/', 'filename' => '0']])),
+    "'0' is a valid runtime target filename (xPDO uses isset())"
+);
+$check(
+    '/runtime/logs/setting.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => '/runtime/logs/', 'filename' => ['runtime.log']]])),
+    'non-scalar runtime target filename falls back to the setting'
+);
+
+$runtimeProcessor = new celLogPathTestProcessor(new modX($settingConfig, $target));
+$check('/runtime/logs/runtime.log', $runtimeProcessor->file(), 'processor follows the active log target');
+$check('/runtime/logs/other.log', $runtimeProcessor->requested('other.log'), 'processor uses target path for request names');
+
 // Integration: the actual mgr processors with a custom path and a filename in a subdirectory.
 $tmp = sys_get_temp_dir() . '/cel-logpath-test-' . getmypid();
 mkdir($tmp . '/archive', 0777, true);
@@ -281,7 +442,7 @@ $modx = new modX([
     'error_log_filename' => 'archive/site_errors.log',
 ]);
 $mainLog = $tmp . '/archive/site_errors.log';
-$copyLog = $tmp . '/site_errors_old.log';
+$copyLog = $tmp . '/archive/site_errors_old.log';
 file_put_contents($mainLog, "main\n");
 file_put_contents($copyLog, "old\n");
 
@@ -312,6 +473,40 @@ foreach (glob($tmp . '/*') as $file) {
 }
 rmdir($tmp . '/archive');
 rmdir($tmp);
+
+// The same processors with an active runtime log target.
+$targetTmp = sys_get_temp_dir() . '/cel-logpath-target-test-' . getmypid();
+mkdir($targetTmp, 0777, true);
+$targetOptions = ['filepath' => $targetTmp . '/', 'filename' => 'runtime_errors.log'];
+$targetModx = new modX($settingConfig, ['target' => 'FILE', 'options' => $targetOptions]);
+$targetLog = celGetLogFile($targetModx);
+file_put_contents($targetLog, "runtime\n");
+$targetFiles = (new celSystemErrorLogGetFilesProcessor($targetModx))->process();
+$targetIds = [];
+foreach ($targetFiles['object'] as $file) {
+    $targetIds[] = $file['id'];
+}
+$check(true, in_array('runtime_errors.log', $targetIds, true), 'getfiles uses the active target filename');
+
+$targetCopy = (new controlErrorLogCopyProcessor($targetModx))->process();
+$check(
+    true,
+    file_exists($targetTmp . '/' . $targetCopy['object']['file']),
+    'copy uses the active target path'
+);
+$getModx = new modX(
+    array_merge($settingConfig, ['controlerrorlog.format_output' => false]),
+    ['target' => 'FILE', 'options' => $targetOptions]
+);
+$getResponse = (new controlErrorLogGetProcessor($getModx))->process();
+$check('runtime_errors.log', $getResponse['object']['name'], 'mgr/get uses the active target');
+
+(new controlErrorLogClearProcessor($targetModx))->process();
+$check('', file_get_contents($targetLog), 'clear uses the active target path');
+foreach (glob($targetTmp . '/*') as $file) {
+    unlink($file);
+}
+rmdir($targetTmp);
 
 echo $failures ? "\n{$failures} test(s) failed.\n" : "\nAll tests passed.\n";
 exit($failures ? 1 : 0);
