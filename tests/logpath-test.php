@@ -234,6 +234,13 @@ class celGetSpyProcessor extends controlErrorLogGetProcessor
         return '';
     }
 
+    protected function getRawContent($file)
+    {
+        $this->calls[] = 'getRawContent';
+
+        return 'raw log';
+    }
+
     protected function getLastLines($lastLines)
     {
         $this->calls[] = 'getLastLines';
@@ -956,6 +963,38 @@ $check(
     'full request still reads and renders the log'
 );
 $check('rendered log', $contentResponse['object']['log'], 'full request keeps rendered content');
+
+// A large log: the expensive getLastLines() path must also be skipped.
+$bigLog = $bootTmp . '/big.log';
+file_put_contents($bigLog, str_repeat('x', 1048576));
+$bigConfig = $bootConfig;
+$bigConfig['error_log_filename'] = 'big.log';
+$bigConfigModx = new modX($bigConfig);
+$bigConfigSpy = new celGetSpyProcessor($bigConfigModx, ['includeContent' => false]);
+$bigConfigResponse = $bigConfigSpy->process();
+$check([], $bigConfigSpy->calls, 'large log config-only skips getLastLines');
+$check(true, $bigConfigResponse['object']['tooLarge'], 'large log is reported as too large');
+$check('', $bigConfigResponse['object']['log'], 'large log config-only has no content');
+$bigFullModx = new modX($bigConfig);
+$bigFullSpy = new celGetSpyProcessor($bigFullModx, ['includeContent' => true]);
+$bigFullResponse = $bigFullSpy->process();
+$check(true, in_array('getLastLines', $bigFullSpy->calls, true), 'full request reads the last lines of a large log');
+$check('last lines', $bigFullResponse['object']['log'], 'full request keeps last-line content');
+unlink($bigLog);
+
+// Raw (unformatted) output must be skipped as well in config-only mode.
+$rawConfig = $bootConfig;
+$rawConfig['controlerrorlog.format_output'] = false;
+$rawConfigModx = new modX($rawConfig);
+$rawConfigSpy = new celGetSpyProcessor($rawConfigModx, ['includeContent' => false]);
+$rawConfigResponse = $rawConfigSpy->process();
+$check([], $rawConfigSpy->calls, 'config-only with format_output=false skips raw file reading');
+$check('', $rawConfigResponse['object']['log'], 'raw config-only response has no content');
+$rawFullModx = new modX($rawConfig);
+$rawFullSpy = new celGetSpyProcessor($rawFullModx, ['includeContent' => true]);
+$rawFullResponse = $rawFullSpy->process();
+$check(true, in_array('getRawContent', $rawFullSpy->calls, true), 'full request with format_output=false reads raw content');
+$check('raw log', $rawFullResponse['object']['log'], 'full request keeps raw content');
 
 file_put_contents($bootLog, '');
 $emptyModx = new modX($bootConfig);

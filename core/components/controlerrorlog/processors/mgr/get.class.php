@@ -50,7 +50,7 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
             } elseif ($includeContent) {
                 $content = $formatOutput
                     ? $this->getContent($this->file)
-                    : file_get_contents($this->file);
+                    : $this->getRawContent($this->file);
             }
             if ($this->getSize() > 0) {
                 $empty = false;
@@ -80,6 +80,15 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
         ];
 
         return $this->success('', $response);
+    }
+
+    /**
+     * @param string $file
+     * @return string
+     */
+    protected function getRawContent($file)
+    {
+        return file_get_contents($file);
     }
 
     /**
