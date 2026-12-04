@@ -32,7 +32,10 @@ function elementStub() {
         innerHTML: '',
         className: '',
         children: [],
-        value: ''
+        value: '',
+        firstChild: null,
+        insertBefore: function () {},
+        store: {add: function (record) { elementStub.lastRecord = record; }}
     };
 }
 
@@ -55,8 +58,12 @@ function createContext() {
         _: function (key) { return key; },
         MODx: {
             combo: {ComboBox: function () {}},
-            Window: function () {},
-            Ajax: {request: function () {}}
+            Window: function (config) {
+                Object.assign(this, config || {});
+                this.show = function () {};
+                this.hide = function () {};
+            },
+            Ajax: {request: function (options) { sandbox.__ajax = options; }}
         },
         Ext: {
             Component: function () {},
@@ -74,8 +81,18 @@ function createContext() {
                 return obj;
             },
             reg: function () {},
+            data: {
+                Record: {
+                    create: function () {
+                        return function (values) { Object.assign(this, values); };
+                    }
+                }
+            },
             Msg: {
-                prompt: function () {},
+                prompt: function (title, msg, callback, scope) {
+                    sandbox.__counts.prompts++;
+                    sandbox.__prompt = {title: title, msg: msg, callback: callback, scope: scope};
+                },
                 alert: function () {}
             },
             onReady: function () {},
@@ -84,9 +101,15 @@ function createContext() {
         }
     };
     sandbox.window = sandbox;
-    sandbox.__counts = {domListeners: 0, extReady: 0, intervals: 0};
+    sandbox.__counts = {domListeners: 0, extReady: 0, intervals: 0, prompts: 0};
+    sandbox.__prompt = null;
+    sandbox.__ajax = null;
+    sandbox.__ready = [];
     sandbox.document.addEventListener = function () { sandbox.__counts.domListeners++; };
-    sandbox.Ext.onReady = function () { sandbox.__counts.extReady++; };
+    sandbox.Ext.onReady = function (callback) {
+        sandbox.__counts.extReady++;
+        sandbox.__ready.push(callback);
+    };
     sandbox.setInterval = function () { sandbox.__counts.intervals++; };
 
     return vm.createContext(sandbox);
@@ -192,6 +215,42 @@ function doubleLoadCase(name, script) {
     check(JSON.stringify(context.__counts) === afterFirst, name + ' - no duplicated listeners or timers');
 }
 
+function copyPromptCase(button, text, label) {
+    elementStub.lastRecord = null;
+    const context = createContext();
+    const error = execute(context, managerScript, 'cel.default.js');
+    check(!error, label + ' - script executed' + (error ? ': ' + error.message : ''));
+    let readyError = null;
+    context.__ready.forEach(function (callback) {
+        try { callback(); } catch (e) { readyError = e; }
+    });
+    check(!readyError, label + ' - onReady completed' + (readyError ? ': ' + readyError.message : ''));
+    let showError = null;
+    try { context.controlErrorLog.showLog(); } catch (e) { showError = e; }
+    check(!showError, label + ' - window opened' + (showError ? ': ' + showError.message : ''));
+    let copyError = null;
+    try { context.controlErrorLog.window._copy(); } catch (e) { copyError = e; }
+    check(!copyError, label + ' - copy handler executed' + (copyError ? ': ' + copyError.message : ''));
+    check(context.__counts.prompts === 1 && !!context.__prompt, label + ' - prompt opened');
+    if (!context.__prompt || typeof context.__prompt.callback !== 'function') return;
+
+    context.__prompt.callback(button, text);
+    if (button === 'ok') {
+        check(!!context.__ajax && context.__ajax.params.action === 'mgr/copy', label + ' - copy request sent');
+        check(!!context.__ajax && context.__ajax.params.name === text, label + ' - entered name sent');
+        if (context.__ajax && context.__ajax.listeners && context.__ajax.listeners.success) {
+            context.__ajax.listeners.success.fn({object: {file: 'archive/error_1.log'}, message: ''});
+        }
+        check(
+            !!elementStub.lastRecord && elementStub.lastRecord.id === 'archive/error_1.log'
+                && elementStub.lastRecord.name === 'error_1.log',
+            label + ' - combo uses relative id and short name'
+        );
+    } else {
+        check(!context.__ajax, label + ' - cancel sends no request');
+    }
+}
+
 check(
     /window\.controlErrorLog = window\.controlErrorLog \|\| \{\}; window\.controlErrorLog\.config = /.test(pluginSource),
     'plugin: manager inline initializes the global before assigning config'
@@ -230,6 +289,8 @@ noInlineCase('manager: no inline at all', managerScript, ['showLog', 'refreshLog
 noInlineCase('web: no inline at all', webScript, ['request', 'toggle', 'setStatusIcons']);
 doubleLoadCase('manager', managerScript);
 doubleLoadCase('web', webScript);
+copyPromptCase('ok', 'Weekly review', 'copy prompt: OK');
+copyPromptCase('cancel', 'ignored', 'copy prompt: Cancel');
 
 console.log(failures ? '\n' + failures + ' test(s) failed.' : '\nAll tests passed.');
 process.exit(failures ? 1 : 0);

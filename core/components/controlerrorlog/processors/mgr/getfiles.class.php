@@ -19,13 +19,18 @@ class celSystemErrorLogGetFilesProcessor extends controlErrorLogProcessor
             $this->modx->getCacheManager();
             $this->modx->cacheManager->writeFile($logPath, '');
         }
+        $relativeBase = dirname($logFile);
+        if ($relativeBase === '.' || strpos($relativeBase, '..') !== false) {
+            $relativeBase = '';
+        }
         $files = [['id' => $logFile, 'name' => basename($logFile)]];
         $logDir = dirname($this->getLogFile());
         if (is_dir($logDir) && is_readable($logDir)) {
             try {
                 foreach (new DirectoryIterator($logDir) as $fileInfo) {
                     if ($fileInfo->isFile() && $fileInfo->getExtension() === 'log' && $fileInfo->getFilename() !== basename($logFile)) {
-                        $files[] = ['id' => $fileInfo->getFilename(), 'name' => $fileInfo->getFilename()];
+                        $relative = ($relativeBase === '' ? '' : $relativeBase . '/') . $fileInfo->getFilename();
+                        $files[] = ['id' => $relative, 'name' => $fileInfo->getFilename()];
                     }
                 }
             } catch (UnexpectedValueException $e) {

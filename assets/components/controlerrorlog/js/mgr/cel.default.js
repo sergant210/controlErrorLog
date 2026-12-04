@@ -310,8 +310,8 @@ Ext.extend(ControlErrorLog, Ext.Component, {
 				},
 				_copy: function() {
 					Ext.Msg.prompt(
-						_('cel_copy_prompt_title') || 'Name the copy',
-						_('cel_copy_prompt_text') || 'Enter a short description (optional):',
+						_('cel_copy_prompt_title'),
+						_('cel_copy_prompt_text'),
 						function (button, text) {
 							if (button !== 'ok') return;
 							MODx.Ajax.request({
@@ -326,7 +326,7 @@ Ext.extend(ControlErrorLog, Ext.Component, {
 											let file = r.object.file,
 												Record = Ext.data.Record.create([{name: "id"}, {name: "name"}]);
 
-											Ext.getCmp('controlerrorlog-logfiles').store.add(new Record({id: file, name: file}));
+											Ext.getCmp('controlerrorlog-logfiles').store.add(new Record({id: file, name: file.split('/').pop()}));
 											if (r.message) {
 												MODx.msg.alert(_('success'), r.message, Ext.emptyFn);
 											}

@@ -14,11 +14,12 @@ class controlErrorLogCopyProcessor extends controlErrorLogProcessor
     public function process()
     {
         $file = $this->getLogFile();
-        $relative = $this->newName($this->getProperty('name', ''));
+        $base = $this->newName($this->getProperty('name', ''));
+        $relative = $base;
         $newFile = $this->getLogFile($relative);
         $index = 1;
         while (file_exists($newFile)) {
-            $relative = preg_replace('/\.log$/i', '_' . $index . '.log', $relative);
+            $relative = preg_replace('/\.log$/i', '_' . $index . '.log', $base);
             $newFile = $this->getLogFile($relative);
             $index++;
         }
@@ -27,7 +28,33 @@ class controlErrorLogCopyProcessor extends controlErrorLogProcessor
             return $this->failure("Error when copying the log file.");
         }
 
-        return $this->success('File "' . basename($newFile) . '" is created!', ['file' => basename($newFile)]);
+        $relative = ltrim(str_replace('\\', '/', $relative), '/');
+
+        return $this->success('File "' . basename($newFile) . '" is created!', ['file' => $relative]);
+    }
+
+    /**
+     * Cut a UTF-8 string to a byte limit without breaking a character.
+     *
+     * @param string $value
+     * @param int $maxBytes
+     * @return string
+     */
+    protected function cutBytes($value, $maxBytes)
+    {
+        $characters = preg_split('//u', (string)$value, -1, PREG_SPLIT_NO_EMPTY);
+        if ($characters === false) {
+            return (string)$value;
+        }
+        $result = '';
+        foreach ($characters as $character) {
+            if (strlen($result) + strlen($character) > $maxBytes) {
+                break;
+            }
+            $result .= $character;
+        }
+
+        return $result;
     }
 
     /**
@@ -55,7 +82,7 @@ class controlErrorLogCopyProcessor extends controlErrorLogProcessor
             return '';
         }
 
-        return function_exists('mb_substr') ? mb_substr($description, 0, 80) : substr($description, 0, 80);
+        return trim($this->cutBytes($description, 100), '_');
     }
 
     /**
@@ -68,10 +95,16 @@ class controlErrorLogCopyProcessor extends controlErrorLogProcessor
         $description = $this->cleanDescription($description);
         $filename = $this->getLogFilename();
         $dir = dirname($filename);
+        if ($dir === '.' || strpos($dir, '..') !== false) {
+            $dir = '';
+        }
         $prefix = pathinfo($filename, PATHINFO_FILENAME);
         $name = "{$prefix}_{$timestamp}" . ($description === '' ? '' : '_' . $description) . '.log';
+        if (strlen($name) > 240) {
+            $name = rtrim($this->cutBytes(substr($name, 0, -4), 236), '_') . '.log';
+        }
 
-        return ($dir === '.' ? '' : $dir . '/') . $name;
+        return ($dir === '' ? '' : $dir . '/') . $name;
     }
 }
 

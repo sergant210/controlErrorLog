@@ -452,7 +452,7 @@ foreach ($filesResponse['object'] as $file) {
     $ids[] = $file['id'];
 }
 $check(true, in_array('archive/site_errors.log', $ids, true), 'getfiles lists the configured main log');
-$check(true, in_array('site_errors_old.log', $ids, true), 'getfiles lists copies');
+$check(true, in_array('archive/site_errors_old.log', $ids, true), 'getfiles lists copies with paths relative to the log directory');
 
 $clearResponse = (new controlErrorLogClearProcessor($modx))->process();
 $check('', file_get_contents($mainLog), 'clear empties the configured log, including its subdirectory');
@@ -460,8 +460,8 @@ $check("old\n", file_get_contents($copyLog), 'clear leaves copies untouched');
 
 $copyResponse = (new controlErrorLogCopyProcessor($modx))->process();
 $copyName = $copyResponse['object']['file'];
-$check(1, preg_match('/^site_errors_\d{8}_\d{6}\.log$/', $copyName), 'copy name derives from the configured filename');
-$check(true, file_exists($tmp . '/archive/' . $copyName), 'copy is created next to the configured log');
+$check(1, preg_match('/^archive\/site_errors_\d{8}_\d{6}\.log$/', $copyName), 'copy name derives from the configured filename');
+$check(true, file_exists($tmp . '/' . $copyName), 'copy is created next to the configured log');
 
 foreach (glob($tmp . '/archive/*') as $file) {
     unlink($file);
@@ -525,13 +525,24 @@ $check(
 );
 $check(
     1,
-    preg_match('/_etc_passwd\.log$/', $copyProcessor->newName('../../etc/passwd')),
+    preg_match('/^error_\d{8}_\d{6}_etc_passwd\.log$/', $copyProcessor->newName('../../etc/passwd')),
     'traversal is stripped from the description'
 );
 $check(
     1,
     preg_match('/^error_\d{8}_\d{6}\.log$/', $copyProcessor->newName(['array'])),
     'non-scalar description is ignored'
+);
+$check(
+    1,
+    preg_match('/^error_\d{8}_\d{6}\.log$/', $copyProcessor->newName("\xB1\x31")),
+    'invalid UTF-8 description is ignored'
+);
+$longName = $copyProcessor->newName(str_repeat('障', 100));
+$check(
+    true,
+    strlen($longName) <= 255 && preg_match('//u', $longName) === 1,
+    'long UTF-8 description fits into a filename component'
 );
 $namedCopy = $copyProcessor->process();
 $check(true, file_exists($copyTmp . '/' . $namedCopy['object']['file']), 'named copy is created');
@@ -540,11 +551,46 @@ $check(
     strpos($namedCopy['object']['file'], 'Weekly_review') !== false,
     'response contains the described copy name'
 );
-$existingName = $copyProcessor->newName('Weekly review!');
-file_put_contents(celGetLogFile($copyModx, $existingName), 'existing');
-$secondCopy = $copyProcessor->process();
-$check(true, $existingName !== $secondCopy['object']['file'], 'existing copy is not overwritten');
-$check(true, file_exists($copyTmp . '/' . $secondCopy['object']['file']), 'a unique copy name is used');
+$collisionBase = $copyProcessor->newName('Collision');
+for ($i = 1; $i <= 3; $i++) {
+    file_put_contents(celGetLogFile($copyModx, $collisionBase), 'existing');
+    $collision = (new controlErrorLogCopyProcessor($copyModx, ['name' => 'Collision']))->process();
+    $check(
+        preg_replace('/\.log$/', '_' . $i . '.log', $collisionBase),
+        $collision['object']['file'],
+        'collision ' . $i . ' uses a single numeric suffix'
+    );
+}
+
+// Copies created next to a log in a subdirectory are returned as relative paths.
+mkdir($copyTmp . '/archive', 0777, true);
+$subModx = new modX([
+    'cache_path' => $cachePath,
+    'error_log_filepath' => $copyTmp . '/',
+    'error_log_filename' => 'archive/site_errors.log',
+]);
+file_put_contents($copyTmp . '/archive/site_errors.log', "sub\n");
+$subCopy = (new controlErrorLogCopyProcessor($subModx, ['name' => 'Sprint']))->process();
+$check(
+    true,
+    strpos($subCopy['object']['file'], 'archive/') === 0,
+    'copy in a subdirectory is returned with a relative path'
+);
+$subProcessor = new celLogPathTestProcessor($subModx);
+$check(
+    $copyTmp . '/archive/' . basename($subCopy['object']['file']),
+    $subProcessor->requested($subCopy['object']['file']),
+    'relative copy path resolves to the real file'
+);
+$check(
+    $copyTmp . '/evil.log',
+    $subProcessor->requested('../../evil.log'),
+    'request traversal is still reduced to basename'
+);
+foreach (glob($copyTmp . '/archive/*') as $file) {
+    unlink($file);
+}
+rmdir($copyTmp . '/archive');
 foreach (glob($copyTmp . '/*') as $file) {
     unlink($file);
 }
