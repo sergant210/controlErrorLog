@@ -17,7 +17,10 @@ switch ($modx->event->name) {
             $path = $modx->getOption('controlerrorlog_core_path', null, $modx->getOption('core_path') . 'components/controlerrorlog/') . 'processors/';
             $response = $modx->runProcessor('mgr/get', ['includeContent' => false], ['processors_path' => $path]);
             $resObj = $response->getObject();
-            $_html = "<script>	controlErrorLog.config = " . $modx->toJSON($resObj) . ";</script>";
+            $jsonFlags = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP;
+            $configJson = json_encode($resObj, $jsonFlags);
+            $configJson = $configJson === false ? '{}' : $configJson;
+            $_html = "<script>window.controlErrorLog = window.controlErrorLog || {}; window.controlErrorLog.config = " . $configJson . ";</script>";
             $modx->controller->addHtml($_html);
         }
         break;
@@ -41,22 +44,21 @@ switch ($modx->event->name) {
             $path = $modx->getOption('controlerrorlog_core_path', null, $modx->getOption('core_path') . 'components/controlerrorlog/') . 'processors/';
             $response = $modx->runProcessor('web/get', ['includeContent' => false, 'token' => @$_SESSION['controlerrorlog']['token']], ['processors_path' => $path]);
             $rObject = $response->getObject();
-            $config = json_encode($rObject['config']);
             $connectorUrl = $assetsUrl . 'api.php';
-            $rObject["tooLarge"] = $rObject["tooLarge"] ? 'true' : 'false';
-            $rObject["empty"] = $rObject["empty"] ? 'true' : 'false';
-            $resObj = "{
-                token: '{$_SESSION['controlerrorlog']['token']}',
-                config: {$config},
-                collapsed: false,
-                connectorUrl: '{$connectorUrl}',
-                tooLarge: {$rObject["tooLarge"]},
-                size: '{$rObject["size"]}',
-                empty: {$rObject["empty"]},
-                log: '{$rObject["log"]}',
-                messages_count: {$rObject["messages_count"]}
-            }";
-            $_html = "<script>\r\n\tlet controlErrorLog = " . $resObj . ";\r\n</script>";
+            $inlineConfig = [
+                'token' => $_SESSION['controlerrorlog']['token'],
+                'config' => $rObject['config'],
+                'collapsed' => false,
+                'connectorUrl' => $connectorUrl,
+                'tooLarge' => (bool)$rObject['tooLarge'],
+                'size' => $rObject['size'],
+                'empty' => (bool)$rObject['empty'],
+                'log' => $rObject['log'],
+                'messages_count' => $rObject['messages_count'],
+            ];
+            $inlineJson = json_encode($inlineConfig, $jsonFlags);
+            $inlineJson = $inlineJson === false ? '{}' : $inlineJson;
+            $_html = "<script>\r\n\twindow.controlErrorLog = window.controlErrorLog || {};\r\n\tObject.assign(window.controlErrorLog, " . $inlineJson . ");\r\n</script>";
             $modx->regClientStartupHTMLBlock($_html);
         }
         break;
