@@ -32,8 +32,8 @@ class controlErrorLogClearProcessor extends controlErrorLogProcessor
                 $isDeleted = true;
             } else {
                 $success = file_put_contents($file, $content);
-                if ($this->modx->getOption('controlerrorlog.cache_table', null, false)) {
-                    $this->modx->getCacheManager()->delete('errorlog');
+                if ($this->isCacheEnabled()) {
+                    $this->modx->getCacheManager()->delete(self::CACHE_KEY);
                 }
             }
             if ($success === false) {
