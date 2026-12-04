@@ -7,9 +7,11 @@ $modx = new modX();
 $modx->initialize('web');
 $modx->getService('error','error.modError', '', '');
 
+require_once dirname(__DIR__) . '/logpath.php';
+
 if ($email = $modx->getOption('controlerrorlog.admin_email')) {
 
-    $f = $modx->getOption(xPDO::OPT_CACHE_PATH) . 'logs/error.log';
+    $f = celGetLogPath($modx, 'error.log');
     if (file_exists($f)) {
         $casheHash = $modx->cacheManager->get('error_log');
         $hash = md5_file($f);

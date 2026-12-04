@@ -18,9 +18,12 @@ class celSystemErrorLogGetFilesProcessor extends controlErrorLogProcessor
             $this->modx->cacheManager->writeFile($this->getLogPath('error.log'), '');
         }
         $files = [['id' => 'error.log', 'name' => 'error.log']];
-        foreach (new DirectoryIterator($this->getLogPath()) as $fileInfo) {
-            if ($fileInfo->isFile() && $fileInfo->getExtension() === 'log' && $fileInfo->getFilename() !== 'error.log') {
-                $files[] = ['id' => $fileInfo->getFilename(), 'name' => $fileInfo->getFilename()];
+        $logDir = $this->getLogPath();
+        if (is_dir($logDir)) {
+            foreach (new DirectoryIterator($logDir) as $fileInfo) {
+                if ($fileInfo->isFile() && $fileInfo->getExtension() === 'log' && $fileInfo->getFilename() !== 'error.log') {
+                    $files[] = ['id' => $fileInfo->getFilename(), 'name' => $fileInfo->getFilename()];
+                }
             }
         }
         return $this->outputArray($files);
