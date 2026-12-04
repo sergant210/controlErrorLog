@@ -45,10 +45,12 @@ class modX
 
     /** @var celTestCacheManager */
     public $cacheManager;
+    protected $logTarget;
 
-    public function __construct(array $config = [])
+    public function __construct(array $config = [], $logTarget = null)
     {
         $this->config = $config;
+        $this->logTarget = $logTarget;
         $this->cacheManager = new celTestCacheManager();
     }
 
@@ -72,6 +74,11 @@ class modX
         }
 
         return $option;
+    }
+
+    public function getLogTarget()
+    {
+        return $this->logTarget;
     }
 
     public function hasPermission($permission)
@@ -271,6 +278,74 @@ $check('archive/site_errors.log', $processor->filename(), 'processor uses custom
 $check('/var/log/archive/site_errors.log', $processor->file(), 'processor uses custom path and filename');
 $check('/var/log/archive/site_errors.log', $processor->requested('archive/site_errors.log'), 'configured name is trusted');
 $check('/var/log/evil.log', $processor->requested('../../evil.log'), 'request name is still reduced to basename');
+
+// Active log target set at runtime via setLogTarget() has priority over system settings.
+$settingConfig = [
+    'cache_path' => $cachePath,
+    'error_log_filepath' => '/setting/logs/',
+    'error_log_filename' => 'setting.log',
+];
+$target = ['target' => 'FILE', 'options' => ['filepath' => '/runtime/logs/', 'filename' => 'runtime.log']];
+
+$check(
+    '/runtime/logs/runtime.log',
+    celGetLogFile(new modX($settingConfig, $target)),
+    'active FILE target overrides error_log_filepath and error_log_filename'
+);
+$check(
+    '/runtime/logs' . DIRECTORY_SEPARATOR,
+    celGetLogPath(new modX($settingConfig, $target), ''),
+    'active target filepath is used for the log directory'
+);
+$check(
+    '/runtime/logs/other.log',
+    celGetLogPath(new modX($settingConfig, $target), '../other.log'),
+    'request filename is still reduced to basename with an active target'
+);
+$check(
+    '/setting/logs/setting.log',
+    celGetLogFile(new modX($settingConfig, 'FILE')),
+    'string log target falls back to settings'
+);
+$check(
+    '/setting/logs/setting.log',
+    celGetLogFile(new modX($settingConfig, ['options' => $target['options']])),
+    'target without the FILE marker falls back to settings'
+);
+$check(
+    '/setting/logs/setting.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'ECHO', 'options' => $target['options']])),
+    'non-FILE target falls back to settings'
+);
+$check(
+    '/setting/logs/runtime.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filename' => 'runtime.log']])),
+    'partial target options override only the matching setting'
+);
+$check(
+    '/runtime/logs/setting.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => '/runtime/logs/']])),
+    'empty target filename falls back to the setting'
+);
+$check(
+    '/setting/logs/runtime.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => ['/runtime/logs/'], 'filename' => 'runtime.log']])),
+    'non-scalar target filepath falls back to the setting'
+);
+$check(
+    $defaultDir . 'runtime.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => '{cache_path}logs/', 'filename' => 'runtime.log']])),
+    'placeholder in an active target filepath is expanded'
+);
+$check(
+    '/runtime/logs/archive/runtime.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => '/runtime/logs/', 'filename' => 'archive/runtime.log']])),
+    'active target filename may contain a subdirectory'
+);
+
+$runtimeProcessor = new celLogPathTestProcessor(new modX($settingConfig, $target));
+$check('/runtime/logs/runtime.log', $runtimeProcessor->file(), 'processor follows the active log target');
+$check('/runtime/logs/other.log', $runtimeProcessor->requested('other.log'), 'processor uses target path for request names');
 
 // Integration: the actual mgr processors with a custom path and a filename in a subdirectory.
 $tmp = sys_get_temp_dir() . '/cel-logpath-test-' . getmypid();

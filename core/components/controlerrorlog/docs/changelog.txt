@@ -4,6 +4,7 @@ Changelog for controlErrorLog.
 ==============
 - Fixed a bug with the custom error log path and filename being ignored (#32).
 - Fixed the "controlErrorLog is not defined" error on manager and frontend pages (#21).
+- Honored the active MODX log target options when locating the error log (#15).
 
 1.4.6-pl
 ==============

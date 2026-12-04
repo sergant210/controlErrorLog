@@ -1,5 +1,27 @@
 <?php
 
+if (!function_exists('celGetLogTargetOptions')) {
+    /**
+     * Options of the active FILE log target, when it was set at runtime via setLogTarget().
+     *
+     * @param modX $modx
+     * @return array
+     */
+    function celGetLogTargetOptions($modx)
+    {
+        if (!method_exists($modx, 'getLogTarget')) {
+            return [];
+        }
+        $target = $modx->getLogTarget();
+        if (!is_array($target) || !isset($target['target']) || $target['target'] !== 'FILE'
+            || !isset($target['options']) || !is_array($target['options'])) {
+            return [];
+        }
+
+        return $target['options'];
+    }
+}
+
 if (!function_exists('celGetLogDir')) {
     /**
      * Directory containing the MODX error log, with a trailing separator.
@@ -14,7 +36,11 @@ if (!function_exists('celGetLogDir')) {
     function celGetLogDir($modx)
     {
         $default = $modx->getOption(xPDO::OPT_CACHE_PATH) . xPDOCacheManager::LOG_DIR;
-        $path = $modx->getOption('error_log_filepath', null, $default);
+        $options = celGetLogTargetOptions($modx);
+        $path = isset($options['filepath']) ? $options['filepath'] : null;
+        if (!is_scalar($path) || empty($path)) {
+            $path = $modx->getOption('error_log_filepath', null, $default);
+        }
         if (!is_scalar($path) || empty($path)) {
             $path = $default;
         }
@@ -30,7 +56,8 @@ if (!function_exists('celGetLogDir')) {
 
 if (!function_exists('celGetLogFilename')) {
     /**
-     * Filename from the MODX "error_log_filename" setting, relative to the log directory.
+     * Filename of the MODX error log, relative to the log directory.
+     *
      * MODX allows subdirectories here, so the value must not be reduced to basename().
      *
      * @param modX $modx
@@ -38,7 +65,11 @@ if (!function_exists('celGetLogFilename')) {
      */
     function celGetLogFilename($modx)
     {
-        $filename = $modx->getOption('error_log_filename', null, 'error.log');
+        $options = celGetLogTargetOptions($modx);
+        $filename = isset($options['filename']) ? $options['filename'] : null;
+        if (!is_scalar($filename) || empty($filename)) {
+            $filename = $modx->getOption('error_log_filename', null, 'error.log');
+        }
         if (!is_scalar($filename) || empty($filename)) {
             return 'error.log';
         }
