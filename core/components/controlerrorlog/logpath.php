@@ -1,5 +1,76 @@
 <?php
 
+if (!function_exists('celNormalizeRelativeLogName')) {
+    /**
+     * Normalize a relative log name: one separator, no empty or "." segments,
+     * ".." resolved against the previous segment.
+     *
+     * @param mixed $value
+     * @return string
+     */
+    function celNormalizeRelativeLogName($value)
+    {
+        if (!is_scalar($value)) {
+            return '';
+        }
+        $segments = [];
+        foreach (explode('/', str_replace('\\', '/', (string)$value)) as $segment) {
+            if ($segment === '' || $segment === '.') {
+                continue;
+            }
+            if ($segment === '..') {
+                array_pop($segments);
+                continue;
+            }
+            $segments[] = $segment;
+        }
+
+        return implode('/', $segments);
+    }
+}
+
+if (!function_exists('celIsSafeRelativeLogName')) {
+    /**
+     * Strict policy for relative names received from a request.
+     *
+     * @param mixed $name
+     * @return bool
+     */
+    function celIsSafeRelativeLogName($name)
+    {
+        if (!is_scalar($name)) {
+            return false;
+        }
+        $name = (string)$name;
+        if ($name === '' || $name[0] === '/' || $name[0] === '\\'
+            || strpos($name, '\\') !== false || strpos($name, "\0") !== false) {
+            return false;
+        }
+        foreach (explode('/', $name) as $part) {
+            if ($part === '' || $part === '.' || $part === '..') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}
+
+if (!function_exists('celRelativeLogDirectory')) {
+    /**
+     * Normalized directory part of a relative log name, or an empty string.
+     *
+     * @param mixed $name
+     * @return string
+     */
+    function celRelativeLogDirectory($name)
+    {
+        $directory = dirname(celNormalizeRelativeLogName($name));
+
+        return $directory === '.' || $directory === '' ? '' : $directory;
+    }
+}
+
 if (!function_exists('celGetLogTargetOptions')) {
     /**
      * Options of the active FILE log target, when it was set at runtime via setLogTarget().
@@ -77,22 +148,7 @@ if (!class_exists('celLogLocation')) {
         /** Normalize a relative log name: separators and traversal segments. */
         protected function normalizeName($value)
         {
-            if (!is_scalar($value)) {
-                return '';
-            }
-            $segments = [];
-            foreach (explode('/', str_replace('\\', '/', (string)$value)) as $segment) {
-                if ($segment === '' || $segment === '.') {
-                    continue;
-                }
-                if ($segment === '..') {
-                    array_pop($segments);
-                    continue;
-                }
-                $segments[] = $segment;
-            }
-
-            return implode('/', $segments);
+            return celNormalizeRelativeLogName($value);
         }
 
         protected function resolveFilename()
@@ -184,21 +240,7 @@ if (!class_exists('celLogLocation')) {
         /** Safe relative log name from a request. */
         public function isSafeRelative($name)
         {
-            if (!is_scalar($name)) {
-                return false;
-            }
-            $name = (string)$name;
-            if ($name === '' || $name[0] === '/' || $name[0] === '\\'
-                || strpos($name, '\\') !== false || strpos($name, "\0") !== false) {
-                return false;
-            }
-            foreach (explode('/', $name) as $part) {
-                if ($part === '' || $part === '.' || $part === '..') {
-                    return false;
-                }
-            }
-
-            return true;
+            return celIsSafeRelativeLogName($name);
         }
 
         /** Resolve a request value to a real log path, or an empty string. */
@@ -241,8 +283,8 @@ if (!class_exists('celLogLocation')) {
                 return $files;
             }
 
-            $directoryPart = str_replace('\\', '/', dirname($this->filename));
-            $base = ($directoryPart === '.' || $directoryPart === '') ? '' : $directoryPart . '/';
+            $directoryPart = celRelativeLogDirectory($this->filename);
+            $base = $directoryPart === '' ? '' : $directoryPart . '/';
             $namePrefix = $this->namePrefix();
             try {
                 foreach (new DirectoryIterator($directory) as $fileInfo) {

@@ -58,7 +58,7 @@ abstract class controlErrorLogProcessor extends modProcessor
      */
     protected function isSafeRelativeLogName($name)
     {
-        return celGetLocation($this->modx)->isSafeRelative($name);
+        return celIsSafeRelativeLogName($name);
     }
 
     /**
