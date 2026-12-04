@@ -6,160 +6,7 @@
  * Run: php tests/cache-test.php
  */
 
-if (!defined('MODX_CORE_PATH')) {
-    define('MODX_CORE_PATH', '/site/core/');
-}
-
-class xPDO
-{
-    const OPT_CACHE_PATH = 'cache_path';
-}
-
-class xPDOCacheManager
-{
-    const LOG_DIR = 'logs/';
-}
-
-class celCacheTestCacheManager
-{
-    public $data = [];
-    public $calls = ['get' => 0, 'set' => 0, 'delete' => 0];
-
-    public function get($key)
-    {
-        $this->calls['get']++;
-
-        return isset($this->data[$key]) ? $this->data[$key] : null;
-    }
-
-    public function set($key, $value, $ttl = 0)
-    {
-        $this->calls['set']++;
-        $this->data[$key] = $value;
-
-        return true;
-    }
-
-    public function delete($key)
-    {
-        $this->calls['delete']++;
-        unset($this->data[$key]);
-
-        return true;
-    }
-}
-
-class celCacheTestLexicon
-{
-    public $language = 'en';
-
-    public function load($topic)
-    {
-        return true;
-    }
-
-    public function translate($key)
-    {
-        return $this->language . ':' . $key;
-    }
-}
-
-class modX
-{
-    protected $config;
-    /** @var celCacheTestCacheManager */
-    public $cacheManager;
-    /** @var celCacheTestLexicon */
-    public $lexicon;
-    /** @var array Empty means all permissions are granted. */
-    public $permissions = [];
-
-    public function __construct(array $config = [], $cacheManager = null)
-    {
-        $this->config = $config;
-        $this->cacheManager = $cacheManager ?: new celCacheTestCacheManager();
-        $this->lexicon = new celCacheTestLexicon();
-    }
-
-    public function getOption($key, $options = null, $default = null, $skipEmpty = false)
-    {
-        $option = null;
-        if (is_string($key) && !empty($key)) {
-            $found = false;
-            if (isset($options[$key])) {
-                $found = true;
-                $option = $options[$key];
-            }
-            if ((!$found || ($skipEmpty && $option === '')) && isset($this->config[$key])) {
-                $found = true;
-                $option = $this->config[$key];
-            }
-            if (!$found || ($skipEmpty && $option === '')) {
-                $option = $default;
-            }
-        }
-
-        return $option;
-    }
-
-    public function getLogTarget()
-    {
-        return null;
-    }
-
-    public function hasPermission($permission)
-    {
-        return empty($this->permissions) || !empty($this->permissions[$permission]);
-    }
-
-    public function getCacheManager()
-    {
-        return $this->cacheManager;
-    }
-
-    public function lexicon($key, array $params = [])
-    {
-        return $this->lexicon->translate($key);
-    }
-}
-
-class modProcessor
-{
-    /** @var modX */
-    protected $modx;
-    protected $properties = [];
-
-    public function __construct($modx, array $properties = [])
-    {
-        $this->modx = $modx;
-        $this->properties = $properties;
-    }
-
-    public function getProperty($key, $default = null)
-    {
-        return array_key_exists($key, $this->properties) ? $this->properties[$key] : $default;
-    }
-
-    public function setProperty($key, $value)
-    {
-        $this->properties[$key] = $value;
-    }
-
-    public function getProperties()
-    {
-        return $this->properties;
-    }
-
-    public function success($message = '', $object = [])
-    {
-        return ['success' => true, 'message' => $message, 'object' => $object];
-    }
-
-    public function failure($message = '', $object = [])
-    {
-        return ['success' => false, 'message' => $message, 'object' => $object];
-    }
-}
+require_once __DIR__ . '/stubs.php';
 
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/get.class.php';
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/processors/mgr/clear.class.php';
@@ -207,7 +54,7 @@ $config = [
     'controlerrorlog.tpl' => 'a.tpl',
     'date_format' => '%Y-%m-%d',
 ];
-$cache = new celCacheTestCacheManager();
+$cache = new celTestCacheManager();
 $failures = 0;
 $check = function ($expected, $actual, $label) use (&$failures) {
     if ($expected !== $actual) {
@@ -221,7 +68,7 @@ $check = function ($expected, $actual, $label) use (&$failures) {
 };
 
 $run = function (array $options, $language = 'en') use ($config, $cache, $templates) {
-    $modx = new modX(array_merge($config, $options), $cache);
+    $modx = new modX(array_merge($config, $options), null, $cache);
     $modx->lexicon->language = $language;
     $processor = new celCacheTestGetProcessor($modx);
     $processor->templateDir = $templates;
@@ -267,14 +114,14 @@ list($newFile) = $run([]);
 $check(false, $newFile['object']['from_cache'], 'changing the log file invalidates the cache');
 $check(false, $newFile['object']['log'] === $firstHtml, 'changing the log file returns fresh HTML');
 
-$disabledCache = new celCacheTestCacheManager();
-$disabledModx = new modX(array_merge($config, ['controlerrorlog.cache_table' => false]), $disabledCache);
+$disabledCache = new celTestCacheManager();
+$disabledModx = new modX(array_merge($config, ['controlerrorlog.cache_table' => false]), null, $disabledCache);
 $disabledProcessor = new celCacheTestGetProcessor($disabledModx);
 $disabledProcessor->templateDir = $templates;
 $disabledProcessor->process();
-$check([0, 0, 0], array_values($disabledCache->calls), 'disabled cache never touches the cache manager');
+$check([0, 0, 0, 0], array_values($disabledCache->calls), 'disabled cache never touches the cache manager');
 
-$clearModx = new modX($config, $cache);
+$clearModx = new modX($config, null, $cache);
 $clearProcessor = new controlErrorLogClearProcessor($clearModx);
 $clearProcessor->process();
 $check(1, $cache->calls['delete'], 'clear removes the rendered cache');

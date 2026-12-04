@@ -99,7 +99,7 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
      */
     protected function getContent($file)
     {
-        if ($this->isCacheEnabled() && $content = $this->getFromCache()) {
+        if ($content = $this->getFromCache()) {
             return $content;
         }
         $generator = $this->readFile($file);
@@ -219,23 +219,32 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
     }
 
     /**
-     * Signature of every input that affects the rendered HTML.
+     * All inputs that affect the rendered HTML.
      *
-     * @return string
+     * @return array
      */
-    protected function getCacheSignature()
+    protected function getRenderInputs()
     {
         $tpl = $this->getTemplateName();
         $templatePath = $this->getTemplatePath($tpl);
 
-        return md5(serialize([
+        return [
             'file' => $this->getFileHash(),
             'tpl' => $tpl,
+            'template_path' => $templatePath,
             'template' => file_exists($templatePath) ? md5_file($templatePath) : '',
             'date_format' => $this->getDateFormat(),
             'lexicon' => $this->getLexiconStrings(),
             'format_output' => $this->getFormatOutput(),
-        ]));
+        ];
+    }
+
+    /**
+     * @return string
+     */
+    protected function getCacheSignature()
+    {
+        return md5(serialize($this->getRenderInputs()));
     }
 
     /**
@@ -260,21 +269,20 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
      */
     protected function render(array $data)
     {
-        $tpl = $this->getTemplateName();
-        $templatePath = $this->getTemplatePath($tpl);
+        $inputs = $this->getRenderInputs();
         $smarty = class_exists(Smarty::class) ? new Smarty : $this->modx->getService('smarty', 'smarty.modSmarty');
         $compileDir = $smarty->getCompileDir();
         $smarty->setCompileDir($this->compileDir);
         $content = '';
 
-        if (file_exists($templatePath)) {
+        if (file_exists($inputs['template_path'])) {
             $smarty->assign('messages', $data);
             $smarty->assign('defExists', $this->defExists);
-            $smarty->assign('lexicon', $this->getLexiconStrings());
-            $smarty->assign('dateFormat', $this->getDateFormat());
+            $smarty->assign('lexicon', $inputs['lexicon']);
+            $smarty->assign('dateFormat', $inputs['date_format']);
             $smarty->assign('fromCache', $this->fromCache);
 
-            $content = $smarty->fetch($templatePath);
+            $content = $smarty->fetch($inputs['template_path']);
         }
 
         $smarty->setCompileDir($compileDir);

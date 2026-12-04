@@ -32,7 +32,7 @@ It's very useful in development mode. It's available only for users authenticate
 * **css_file** - URL of a css file for the frontend.
 * **js_file** - URL of a javascript file for the frontend.
 
-The log panel uses the global MODX **date_format** setting (strftime style). The obsolete `controlerrorlog.date_format` setting has been removed.
+The log panel uses the global MODX **date_format** setting (strftime style). The obsolete `controlerrorlog.date_format` setting has been removed; delete any leftover record manually when upgrading.
 
 ## Cron task
 Use the script *core/components/controlerrorlog/cron/checkerrorlog.php* to check the error log for new errors. Set **admin_email** first; the cron script does not use **control_frontend** or **enable**.
