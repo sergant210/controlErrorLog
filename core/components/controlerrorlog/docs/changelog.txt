@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Planned release: **1.5.0-pl** (not published yet). The changes since 1.4.6-pl add new settings, endpoints and response fields, so the minor version is bumped instead of the patch version.
+## [1.5.0-pl] - 2026-12-04
+
+The changes since 1.4.6-pl add new settings, endpoints and response fields, so the minor version is bumped instead of the patch version.
 
 ### Security
 - [#44] Log downloads no longer expose the session token in the URL: the manager panel posts it to `api.php`, and denied requests return a JSON failure with HTTP 403. Session tokens are generated with `random_bytes(32)` for both manager and frontend panels.
