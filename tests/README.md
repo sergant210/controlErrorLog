@@ -13,8 +13,8 @@ make test
 - `tests/token-test.php` — валидация токена и порядок аргументов `hash_equals()` (#40);
 - `tests/api-test.php` — реальные ответы `api.php` (403 JSON, отсутствие TypeError) в изолированных процессах (#40);
 - `tests/cache-test.php` — попадание в кэш рендера и инвалидация по файлу лога, шаблону, дате, языку и формату вывода (#41);
-- `tests/notifier-test.php` — четыре состояния cron-уведомлений с инъецируемыми cache/mail/filesystem/clock (#43);
-- `tests/bootstrap-test.php` — поиск `config.core.php` при глубоком layout и работа cron-точки входа (#43);
+- `tests/notifier-test.php` — сценарии cron-уведомлений (первый запуск, изменение, очистка, отказ отправки) с инъецируемыми cache/mail/filesystem/clock (#43);
+- `tests/bootstrap-test.php` — поиск `config.core.php` при глубоком layout для всех трёх точек входа (#43);
 - `node --check` по всем JS-файлам;
 - `tests/controlerrorlog-global-test.js` — инициализация глобального `controlErrorLog` и поведение инлайн-конфигов плагина;
 - `git diff --check`.

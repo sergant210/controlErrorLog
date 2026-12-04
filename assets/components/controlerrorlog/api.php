@@ -25,8 +25,7 @@ $action = $_POST['action'];
 require_once __DIR__ . '/bootstrap-locator.php';
 $bootstrap = celFindComponentBootstrap(__DIR__);
 if ($bootstrap === null) {
-    header("HTTP/1.1 500 Internal Server Error");
-    exit('Server initialization error!');
+    celServerErrorResponse();
 }
 require_once $bootstrap;
 

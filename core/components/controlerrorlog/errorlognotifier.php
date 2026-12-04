@@ -58,12 +58,19 @@ class controlErrorLogNotifier
      */
     public static function fromModx($modx, $file)
     {
-        $modx->lexicon->load('controlerrorlog:default');
         $siteName = (string)$modx->getOption('site_name');
         $sender = (string)$modx->getOption('emailsender');
+        $email = (string)$modx->getOption('controlerrorlog.admin_email');
+        $subject = '';
+        $body = '';
+        if ($email !== '') {
+            $modx->lexicon->load('controlerrorlog:default');
+            $subject = (string)$modx->lexicon('errorlog_email_subject');
+            $body = (string)$modx->lexicon('errorlog_email_body', ['siteName' => $siteName]);
+        }
 
         return new self([
-            'cache' => new celModxCacheAdapter($modx->getCacheManager()),
+            'cache' => $modx->getCacheManager(),
             'mail' => new celModxMailAdapter($modx, function () use ($modx) {
                 return $modx->getService('mail', 'mail.modPHPMailer');
             }),
@@ -71,9 +78,9 @@ class controlErrorLogNotifier
             'clock' => 'time',
         ], [
             'file' => $file,
-            'email' => (string)$modx->getOption('controlerrorlog.admin_email'),
-            'subject' => (string)$modx->lexicon('errorlog_email_subject'),
-            'body' => (string)$modx->lexicon('errorlog_email_body', ['siteName' => $siteName]),
+            'email' => $email,
+            'subject' => $subject,
+            'body' => $body,
             'sender' => $sender,
             'siteName' => $siteName,
         ]);
@@ -91,7 +98,9 @@ class controlErrorLogNotifier
             'old_hash' => null,
             'new_hash' => null,
         ];
-        if (!$this->filesystem->exists($this->file)) {
+        // Without a recipient the cron script used to exit before touching
+        // the log, cache or mail service; keep that behaviour.
+        if ($this->email === '' || !$this->filesystem->exists($this->file)) {
             return $result;
         }
 
@@ -101,8 +110,9 @@ class controlErrorLogNotifier
         $result['old_hash'] = $old;
         $result['new_hash'] = $hash;
 
-        if ($this->email !== '' && self::shouldNotify($old, $hash, $size)) {
-            if ($this->mail->send($this->subject, $this->body, $this->sender, $this->siteName, $this->email, $this->sender)) {
+        if (self::shouldNotify($old, $hash, $size)) {
+            $message = new celNotificationMessage($this->subject, $this->body, $this->sender, $this->siteName, $this->email, $this->sender);
+            if ($this->mail->send($message)) {
                 $result['notified'] = true;
             } else {
                 $result['mail_error'] = $this->mail->error();
@@ -117,23 +127,23 @@ class controlErrorLogNotifier
     }
 }
 
-class celModxCacheAdapter
+class celNotificationMessage
 {
-    protected $cacheManager;
+    public $subject;
+    public $body;
+    public $sender;
+    public $fromName;
+    public $to;
+    public $replyTo;
 
-    public function __construct($cacheManager)
+    public function __construct($subject, $body, $sender, $fromName, $to, $replyTo)
     {
-        $this->cacheManager = $cacheManager;
-    }
-
-    public function get($key)
-    {
-        return $this->cacheManager->get($key);
-    }
-
-    public function set($key, $value, $ttl = 0)
-    {
-        return $this->cacheManager->set($key, $value, $ttl);
+        $this->subject = $subject;
+        $this->body = $body;
+        $this->sender = $sender;
+        $this->fromName = $fromName;
+        $this->to = $to;
+        $this->replyTo = $replyTo;
     }
 }
 
@@ -150,18 +160,18 @@ class celModxMailAdapter
         $this->factory = $factory;
     }
 
-    public function send($subject, $body, $sender, $fromName, $to, $replyTo)
+    public function send(celNotificationMessage $message)
     {
         $this->error = '';
         $this->mail = call_user_func($this->factory);
         $this->mail->setHTML(true);
-        $this->mail->set(modMail::MAIL_SUBJECT, $subject);
-        $this->mail->set(modMail::MAIL_BODY, $body);
-        $this->mail->set(modMail::MAIL_SENDER, $sender);
-        $this->mail->set(modMail::MAIL_FROM, $sender);
-        $this->mail->set(modMail::MAIL_FROM_NAME, $fromName);
-        $this->mail->address('to', $to);
-        $this->mail->address('reply-to', $replyTo);
+        $this->mail->set(modMail::MAIL_SUBJECT, $message->subject);
+        $this->mail->set(modMail::MAIL_BODY, $message->body);
+        $this->mail->set(modMail::MAIL_SENDER, $message->sender);
+        $this->mail->set(modMail::MAIL_FROM, $message->sender);
+        $this->mail->set(modMail::MAIL_FROM_NAME, $message->fromName);
+        $this->mail->address('to', $message->to);
+        $this->mail->address('reply-to', $message->replyTo);
 
         $sent = $this->mail->send();
         if (!$sent) {

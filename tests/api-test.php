@@ -12,7 +12,9 @@
 $root = dirname(__DIR__);
 $tmp = sys_get_temp_dir() . '/cel-api-test-' . getmypid();
 $core = $tmp . '/core/model/modx';
+$docRoot = $tmp . '/public/assets/components/controlerrorlog';
 mkdir($core, 0777, true);
+mkdir($docRoot, 0777, true);
 
 file_put_contents($tmp . '/config.core.php', '<?php define("MODX_CORE_PATH", ' . var_export($tmp . '/core/', true) . ');');
 file_put_contents($core . '/modx.class.php', <<<'STUB'
@@ -119,7 +121,7 @@ $check = function ($expected, $actual, $label) use (&$failures) {
 
 foreach ($cases as $case => $expectation) {
     $command = 'env'
-        . ' CEL_DOC_ROOT=' . escapeshellarg($tmp)
+        . ' CEL_DOC_ROOT=' . escapeshellarg($docRoot)
         . ' CEL_CORE_PATH=' . escapeshellarg($root . '/core/components/controlerrorlog/')
         . ' CEL_API_FILE=' . escapeshellarg($root . '/assets/components/controlerrorlog/api.php')
         . ' CEL_CASE=' . escapeshellarg($case)
@@ -157,6 +159,10 @@ foreach ([$tmp . '/runner.php', $tmp . '/config.core.php', $core . '/modx.class.
 rmdir($core);
 rmdir(dirname($core));
 rmdir(dirname(dirname($core)));
+rmdir($docRoot);
+rmdir(dirname($docRoot));
+rmdir(dirname(dirname($docRoot)));
+rmdir(dirname(dirname(dirname($docRoot))));
 rmdir($tmp);
 
 echo $failures ? "\n{$failures} test(s) failed.\n" : "\nAll tests passed.\n";

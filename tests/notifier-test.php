@@ -5,6 +5,7 @@
  *
  * Run: php tests/notifier-test.php
  */
+require_once __DIR__ . '/stubs.php';
 require_once dirname(__DIR__) . '/core/components/controlerrorlog/errorlognotifier.php';
 
 class celTestNotifierCache
@@ -40,9 +41,9 @@ class celTestNotifierMail
     public $fail = false;
     public $error = '';
 
-    public function send($subject, $body, $sender, $fromName, $to, $replyTo)
+    public function send(celNotificationMessage $message)
     {
-        $this->sends[] = [$subject, $body, $sender, $fromName, $to, $replyTo];
+        $this->sends[] = [$message->subject, $message->body, $message->sender, $message->fromName, $message->to, $message->replyTo];
 
         return !$this->fail;
     }
@@ -87,17 +88,7 @@ class celTestNotifierFilesystem
     }
 }
 
-$failures = 0;
-$check = function ($expected, $actual, $label) use (&$failures) {
-    if ($expected !== $actual) {
-        $failures++;
-        echo "not ok - {$label}\n";
-        echo '  expected: ' . var_export($expected, true) . "\n";
-        echo '  actual:   ' . var_export($actual, true) . "\n";
-    } else {
-        echo "ok - {$label}\n";
-    }
-};
+$check = celTestMakeChecker($failures);
 
 $make = function ($old, $new, $size, $fail = false, $email = 'admin@example.com', $exists = true) {
     $cache = new celTestNotifierCache($old);
@@ -167,7 +158,7 @@ list($notifier, $cache, $mail) = $make('old', 'changed', 20, false, '');
 $result = $notifier->run();
 $check(false, $result['notified'], 'no recipient means no notification');
 $check(0, count($mail->sends), 'no mail call without a recipient');
-$check(1, $cache->calls, 'hash is cached without a recipient');
+$check(0, $cache->calls, 'no recipient leaves the hash untouched');
 
 list($notifier, $cache, $mail) = $make(null, 'ignored', 20, false, 'admin@example.com', false);
 $result = $notifier->run();

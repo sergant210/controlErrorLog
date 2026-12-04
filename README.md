@@ -43,7 +43,7 @@ Use the script *core/components/controlerrorlog/cron/checkerrorlog.php* to check
 
     * * * * * /usr/bin/php /path/to/site/core/components/controlerrorlog/cron/checkerrorlog.php
 
-The first run only stores the current hash. Later a notification is sent when the hash changes and the log is non-empty. Use the absolute path to CLI PHP in crontab. All entry points (cron, web API and connector) use the same `bootstrap.php`, which finds `config.core.php` by walking upwards from the script directory, so the site root can be deeper than the standard layout. The notification logic lives in an injectable `ErrorLogNotifier` and is covered by isolated unit tests without MODX or SMTP.
+The first run only stores the current hash. Later a notification is sent when the hash changes and the log is non-empty. Use the absolute path to CLI PHP in crontab. All entry points (cron, web API and connector) use the same `bootstrap.php`, which finds `config.core.php` by walking upwards from the script directory, so the site root can be deeper than the standard layout. The notification logic lives in an injectable `controlErrorLogNotifier` and is covered by isolated unit tests without a fake global `modX` or SMTP.
 
 ## Permissions
 * error_log_view - to view the error log and to download it.

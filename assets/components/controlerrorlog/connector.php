@@ -3,8 +3,7 @@
 require_once __DIR__ . '/bootstrap-locator.php';
 $bootstrap = celFindComponentBootstrap(__DIR__);
 if ($bootstrap === null) {
-    header("HTTP/1.1 500 Internal Server Error");
-    exit('Server initialization error!');
+    celServerErrorResponse();
 }
 require_once $bootstrap;
 
@@ -15,9 +14,10 @@ if (!empty($_SERVER['DOCUMENT_ROOT'])) {
 $startDirs[] = __DIR__;
 $config = celFindModxConfig($startDirs);
 if ($config === null) {
-    header("HTTP/1.1 500 Internal Server Error");
-    exit('Server initialization error!');
+    celServerErrorResponse();
 }
+// The MODX connector owns the $modx lifecycle, so only config discovery is
+// shared with bootstrap.php here; do not create a second modX instance.
 require_once $config;
 require_once MODX_CORE_PATH . 'config/' . MODX_CONFIG_KEY . '.inc.php';
 require_once MODX_CONNECTORS_PATH . 'index.php';
