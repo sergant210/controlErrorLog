@@ -2,7 +2,7 @@ Changelog for controlErrorLog.
 
 1.4.7-pl
 ==============
-- Fixed a bug with the custom error log path being ignored (#32).
+- Fixed a bug with the custom error log path and filename being ignored (#32).
 
 1.4.6-pl
 ==============

@@ -12,6 +12,9 @@ Ext.extend(ControlErrorLog, Ext.Component, {
 			if (object.hasOwnProperty(key)) return false;
 		return true;
 	},
+	getLogFilename: function() {
+		return controlErrorLog.config.log_filename || 'error.log';
+	},
 	toggle: function(elem) {
 		let messageElem = elem.closest('tr').nextElementSibling;
 		if (messageElem) {
@@ -184,14 +187,14 @@ Ext.extend(ControlErrorLog, Ext.Component, {
 										controlErrorLog.window._reset(r.object);
 										if (r.object.isDeleted) {
 											const combo = Ext.getCmp('controlerrorlog-logfiles');
-											combo.setValue('error.log');
+											combo.setValue(controlErrorLog.getLogFilename());
 											combo.store.removeAt(controlErrorLog.fileIndex);
 											Ext.getCmp('errorlog-clear-btn').setDefaultText();
 											controlErrorLog.window._refresh();
 										} else {
 											Ext.getCmp('errorlog-filesize-label').setText(r.object.size);
 										}
-										if (r.object.name == 'error.log') {
+										if (r.object.name == controlErrorLog.getLogFilename()) {
 											document.getElementById("errorlog-link").className = controlErrorLog.getClass(controlErrorLog.config.empty);
 										}
 									}
@@ -255,14 +258,14 @@ Ext.extend(ControlErrorLog, Ext.Component, {
 									Ext.getCmp("errorlog-copy-btn").disable();
 									if (controlErrorLog.config.empty) {
 										Ext.getCmp("errorlog-clear-btn").disable();
-										if (r.object.name == 'error.log') {
+										if (r.object.name == controlErrorLog.getLogFilename()) {
 											document.getElementById("errorlog-link").className = controlErrorLog.getClass(controlErrorLog.config.empty);
 										} else if (controlErrorLog.config.allow_copy_deletion) {
 											Ext.getCmp("errorlog-clear-btn").enable();
 										}
 									} else {
 										Ext.getCmp("errorlog-clear-btn").enable();
-										if (r.object.name == 'error.log') {
+										if (r.object.name == controlErrorLog.getLogFilename()) {
 											document.getElementById("errorlog-link").className = controlErrorLog.getClass(controlErrorLog.config.empty);
 											Ext.getCmp("errorlog-copy-btn").enable();
 										}
@@ -361,7 +364,7 @@ controlErrorLog.combo.Logfiles = function(config) {
 		name: 'logfiles',
 		hiddenName: 'logfiles',
 		// editable: false,
-		value: 'error.log'
+		value: controlErrorLog.config.log_filename || 'error.log'
 	});
 	controlErrorLog.combo.Logfiles.superclass.constructor.call(this,config);
 };

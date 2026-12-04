@@ -14,6 +14,11 @@ abstract class controlErrorLogProcessor extends modProcessor
         return isset($_SESSION['controlerrorlog']['token']) && hash_equals($token, $_SESSION['controlerrorlog']['token']);
     }
 
+    protected function getLogFilename()
+    {
+        return celGetLogFilename($this->modx);
+    }
+
     protected function getLogPath($filename = '')
     {
         return celGetLogPath($this->modx, $filename);

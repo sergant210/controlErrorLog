@@ -13,17 +13,23 @@ class celSystemErrorLogGetFilesProcessor extends controlErrorLogProcessor
 
     public function process()
     {
-        if (!file_exists($this->getLogPath('error.log'))) {
+        $logFile = $this->getLogFilename();
+        $logPath = $this->getLogPath($logFile);
+        if (!file_exists($logPath)) {
             $this->modx->getCacheManager();
-            $this->modx->cacheManager->writeFile($this->getLogPath('error.log'), '');
+            $this->modx->cacheManager->writeFile($logPath, '');
         }
-        $files = [['id' => 'error.log', 'name' => 'error.log']];
+        $files = [['id' => $logFile, 'name' => $logFile]];
         $logDir = $this->getLogPath();
-        if (is_dir($logDir)) {
-            foreach (new DirectoryIterator($logDir) as $fileInfo) {
-                if ($fileInfo->isFile() && $fileInfo->getExtension() === 'log' && $fileInfo->getFilename() !== 'error.log') {
-                    $files[] = ['id' => $fileInfo->getFilename(), 'name' => $fileInfo->getFilename()];
+        if (is_dir($logDir) && is_readable($logDir)) {
+            try {
+                foreach (new DirectoryIterator($logDir) as $fileInfo) {
+                    if ($fileInfo->isFile() && $fileInfo->getExtension() === 'log' && $fileInfo->getFilename() !== $logFile) {
+                        $files[] = ['id' => $fileInfo->getFilename(), 'name' => $fileInfo->getFilename()];
+                    }
                 }
+            } catch (UnexpectedValueException $e) {
+                // The directory exists but cannot be traversed: return the main log only.
             }
         }
         return $this->outputArray($files);

@@ -13,7 +13,7 @@ class controlErrorLogCopyProcessor extends controlErrorLogProcessor
 
     public function process()
     {
-        $file = $this->getLogPath('error.log');
+        $file = $this->getLogPath($this->getLogFilename());
         $newFile = $this->getLogPath($this->newName());
 
         if (!copy($file, $newFile)) {
@@ -26,7 +26,8 @@ class controlErrorLogCopyProcessor extends controlErrorLogProcessor
     public function newName()
     {
         $timestamp = date('dmY_His');
-        return "error_{$timestamp}.log";
+        $name = pathinfo($this->getLogFilename(), PATHINFO_FILENAME);
+        return "{$name}_{$timestamp}.log";
     }
 }
 
