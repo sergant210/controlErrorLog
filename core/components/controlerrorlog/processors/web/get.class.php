@@ -15,8 +15,15 @@ class controlErrorLogWebGetProcessor extends controlErrorLogProcessor
     public function process()
     {
         $path = dirname(__DIR__) . '/';
+        $properties = [];
+        foreach (['includeContent', 'token', 'file'] as $key) {
+            $value = $this->getProperty($key);
+            if ($value !== null) {
+                $properties[$key] = $value;
+            }
+        }
         /** @var modProcessorResponse $response */
-        $response = $this->modx->runProcessor('mgr/get', $this->getProperties(), ['processors_path' => $path]);
+        $response = $this->modx->runProcessor('mgr/get', $properties, ['processors_path' => $path]);
         $object = [];
         foreach (['tooLarge', 'size', 'empty', 'log', 'messages_count'] as $key) {
             $object[$key] = $response->response['object'][$key];
