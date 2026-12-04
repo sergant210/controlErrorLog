@@ -4,7 +4,7 @@ controlErrorLog
 Author: Sergey Shlokov <sergant210@bk.ru>
 --------------------
 
-This Extra adds a new feature to manager interface - the ability to control the error log and view it in a popup window.
+This Extra adds a new feature to the manager interface - the ability to control the error log and view it in a popup window.
 
 Email notifications
 -------------------
@@ -37,4 +37,9 @@ was cleared to zero bytes, only the cached hash is refreshed.
 
 The log location uses the active FILE log target options when present (they
 override the settings); otherwise it falls back to the MODX error_log_filepath
-and error_log_filename settings.
+and error_log_filename settings. Only options resolved in the current cron
+process are considered: a target set during a web request is not visible to
+cron.
+
+Feel free to suggest ideas/improvements/bugs on GitHub:
+http://github.com/sergant210/controlErrorLog/issues

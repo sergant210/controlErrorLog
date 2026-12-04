@@ -17,14 +17,14 @@ You can specify any number of lines in the system settings.
 
 ## Error log on the frontend
 [![](https://modzone.ru/assets/images/controlerrorlog_front.png)](https://modzone.ru/assets/images/controlerrorlog_front.png)
-It's very useful in development mode. It's available only for users with the "error_log_view" permission. 
+It's very useful in development mode. It's available only for users authenticated in the manager and the current context with the "error_log_view" permission (see control_frontend).
 
 ## System settings
 * **admin_email** - Address that receives cron email notifications when the error log changes. If empty, notifications are disabled.
 * **allow_copy_deletion** - Allow to delete copies of the error log instead of clearing them.
 * **auto_refresh** - Check the state of the error log with the specified frequency.
 * **control_frontend** - If true, adds the log panel to the frontend for users authenticated in the manager and the current context who have the "error_log_view" permission. Does not affect cron email notifications.
-* **date_format** - Date format in the strftime function style.
+* **date_format** - Legacy setting; the log panel uses the global MODX **date_format** setting (strftime style).
 * **format_output** - Displays error log in formatted form.
 * **last_lines** - Displays the specified number of last lines when the error log is too large to display.   
 * **refresh_freq** - Error log refresh frequency in seconds. By default, set to 60 seconds.
