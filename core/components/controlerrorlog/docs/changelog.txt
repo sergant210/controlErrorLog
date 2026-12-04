@@ -21,6 +21,7 @@ Planned release: **1.5.0-pl** (not published yet). The changes since 1.4.6-pl ad
 - [#43] Shared MODX bootstrap for all entry points and an injectable cron notifier, covered by isolated tests.
 - [#45] A single `make test` command and behavioural test suites replacing source-text assertions.
 - Expanded the CI matrix to PHP 7.4 and 8.0–8.5.
+- Added a GitHub Actions release workflow: a version tag builds the transport package on MODX 2.8.8-pl and publishes a GitHub Release with changelog notes.
 
 ### Changed
 - [#44] `mgr/download` now returns a response descriptor; `api.php` streams it through `celDownloadResponder`. Permissions on the main log and on copies use one `PermissionPolicy` and one `resolveRequestedLog()`.

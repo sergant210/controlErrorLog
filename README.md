@@ -78,6 +78,8 @@ The permission matrix applies to the main log and to copies through one shared p
 
 `make test` runs PHP lint, the isolated PHP test suites, `node --check`, the JavaScript regression test and `git diff --check`. See `tests/README.md` for details.
 
+Pushing a `v*` tag runs `.github/workflows/release.yml`: it installs MODX 2.8.8-pl, builds the transport package and publishes a GitHub Release with notes from the changelog.
+
 ## Bugs and improvements
 
 Feel free to suggest ideas, improvements and bugs on GitHub:
