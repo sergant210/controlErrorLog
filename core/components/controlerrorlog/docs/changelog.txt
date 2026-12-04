@@ -16,6 +16,8 @@ Changelog for controlErrorLog.
 - Invalidated the rendered log cache when the template, date format, language or output format changes; registered and documented the cache_table setting (#41).
 - Removed the obsolete controlerrorlog.date_format system setting; the log panel uses the global MODX date_format setting. Delete any leftover setting record manually on upgrade (#41).
 - Unified relative log name normalization and validation in shared primitives and documented the rules for runtime, configured and request names (#42).
+- Added a shared MODX bootstrap and an injectable cron notifier; covered first run, changed hash, cleared log and mail failure with isolated tests (#43).
+- Expanded the CI matrix to PHP 7.4 and 8.0–8.5.
 
 1.4.6-pl
 ==============

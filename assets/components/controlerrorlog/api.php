@@ -22,17 +22,24 @@ if (empty($_POST['action'])) {
 }
 $action = $_POST['action'];
 
-if (!file_exists($_SERVER['DOCUMENT_ROOT'] . '/config.core.php')) {
+require_once __DIR__ . '/bootstrap-locator.php';
+$bootstrap = celFindComponentBootstrap(__DIR__);
+if ($bootstrap === null) {
     header("HTTP/1.1 500 Internal Server Error");
     exit('Server initialization error!');
 }
-define('MODX_API_MODE', true);
+require_once $bootstrap;
 
-require_once $_SERVER['DOCUMENT_ROOT'] . '/config.core.php';
-require_once MODX_CORE_PATH . 'model/modx/modx.class.php';
-$modx = new modX();
-$modx->initialize('web');
-$modx->getService('error','error.modError', '', '');
+try {
+    $startDirs = [];
+    if (!empty($_SERVER['DOCUMENT_ROOT'])) {
+        $startDirs[] = $_SERVER['DOCUMENT_ROOT'];
+    }
+    $startDirs[] = __DIR__;
+    $modx = celBootstrapModx($startDirs);
+} catch (RuntimeException $e) {
+    celApiRespond(500, ['success' => false, 'message' => 'Server initialization error!']);
+}
 $modx->lexicon->load('core:default');
 
 $corePath = $modx->getOption('controlerrorlog_core_path', null, $modx->getOption('core_path') . 'components/controlerrorlog/');
