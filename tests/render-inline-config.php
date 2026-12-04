@@ -5,7 +5,7 @@
  *
  * Consumed by tests/controlerrorlog-global-test.js so the JS test can assert
  * behaviour instead of matching the plugin source with regular expressions.
- * This script is intentionally run in its own PHP process.
+ * Each event is rendered in its own process via CEL_EVENT.
  */
 
 ini_set('display_errors', 'stderr');
@@ -65,8 +65,12 @@ class celHarnessResponse
 
 class celHarnessUser
 {
+    public $authChecks = [];
+
     public function isAuthenticated($context)
     {
+        $this->authChecks[] = $context;
+
         return true;
     }
 }
@@ -95,6 +99,9 @@ class celHarnessModx
     public $blocks = [];
     public $scripts = [];
     public $css = [];
+    public $permissionChecks = [];
+    public $processorCalls = [];
+    public $chunkName = '';
     protected $badUtf8;
 
     public function __construct($eventName, $badUtf8)
@@ -123,11 +130,14 @@ class celHarnessModx
 
     public function hasPermission($permission)
     {
+        $this->permissionChecks[] = $permission;
+
         return true;
     }
 
     public function runProcessor($action, array $properties = [], array $options = [])
     {
+        $this->processorCalls[] = ['action' => $action, 'properties' => $properties];
         $payload = $this->badUtf8 ? "\xB1\x31" : '</script><script>window.__celXss = 1 & \'" </script>';
         if ($action === 'mgr/get') {
             return new celHarnessResponse([
@@ -183,7 +193,10 @@ class celHarnessModx
 
     public function getChunk($name)
     {
-        return file_get_contents(dirname(__DIR__) . '/core/components/controlerrorlog/elements/chunks/chunk.errorlogpanel.tpl');
+        $this->chunkName = $name;
+        $path = dirname(__DIR__) . '/core/components/controlerrorlog/elements/chunks/chunk.errorlogpanel.tpl';
+
+        return $name === 'errorLogPanel.tpl' ? file_get_contents($path) : '';
     }
 }
 
@@ -212,20 +225,30 @@ function celLoadLexicon($language)
 }
 
 $badUtf8 = getenv('CEL_BAD_UTF8') === '1';
-$manager = celRenderPluginEvent('OnManagerPageBeforeRender', $badUtf8);
-$web = celRenderPluginEvent('OnBeforeRegisterClientScripts', $badUtf8);
+$event = getenv('CEL_EVENT');
+$manager = $event === 'web' ? null : celRenderPluginEvent('OnManagerPageBeforeRender', $badUtf8);
+$web = $event === 'manager' ? null : celRenderPluginEvent('OnBeforeRegisterClientScripts', $badUtf8);
 
 echo json_encode([
-    'manager' => [
+    'manager' => $manager ? [
         'html' => celEncodeList($manager->controller->html),
         'js' => $manager->controller->js,
         'css' => $manager->controller->css,
-    ],
-    'web' => [
+        'permissionChecks' => $manager->permissionChecks,
+        'processorCalls' => $manager->processorCalls,
+    ] : ['html' => [], 'js' => [], 'css' => [], 'permissionChecks' => [], 'processorCalls' => []],
+    'web' => $web ? [
         'startup' => celEncodeList($web->startup),
         'blocks' => celEncodeList($web->blocks),
         'scripts' => $web->scripts,
         'css' => $web->css,
+        'chunkName' => $web->chunkName,
+        'permissionChecks' => $web->permissionChecks,
+        'processorCalls' => $web->processorCalls,
+        'authChecks' => $web->user->authChecks,
+    ] : [
+        'startup' => [], 'blocks' => [], 'scripts' => [], 'css' => [],
+        'chunkName' => '', 'permissionChecks' => [], 'processorCalls' => [], 'authChecks' => [],
     ],
     'token' => $_SESSION['controlerrorlog']['token'],
     'malicious' => '</script><script>window.__celXss = 1 & \'" </script>',

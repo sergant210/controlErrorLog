@@ -11,19 +11,47 @@ const {execFileSync} = require('child_process');
 const root = path.resolve(__dirname, '..');
 const managerScript = fs.readFileSync(path.join(root, 'assets/components/controlerrorlog/js/mgr/cel.default.js'), 'utf8');
 const webScript = fs.readFileSync(path.join(root, 'assets/components/controlerrorlog/js/web/default.js'), 'utf8');
+function harnessEnv(event, bad) {
+    const env = Object.assign({}, process.env, {CEL_EVENT: event});
+    if (bad) {
+        env.CEL_BAD_UTF8 = '1';
+    }
+
+    return env;
+}
 function renderHarness(env) {
     try {
         return JSON.parse(execFileSync('php', ['-d', 'display_errors=stderr', path.join(root, 'tests/render-inline-config.php')], {
             encoding: 'utf8',
-            env: env || process.env
+            env: env
         }));
     } catch (error) {
-        throw new Error('render-inline-config.php did not return valid JSON: ' + error.message);
+        const stderr = error.stderr ? String(error.stderr) : '';
+
+        throw new Error('render-inline-config.php did not return valid JSON: ' + error.message + (stderr ? '\n' + stderr : ''));
     }
 }
-const decode = function (value) { return Buffer.from(value, 'base64').toString('utf8'); };
-const rendered = renderHarness();
-const renderedBad = renderHarness(Object.assign({}, process.env, {CEL_BAD_UTF8: '1'}));
+const decode = function (value) {
+    if (typeof value !== 'string') {
+        check(false, 'harness field is not a base64 string');
+
+        return '';
+    }
+
+    return Buffer.from(value, 'base64').toString('utf8');
+};
+const managerRendered = renderHarness(harnessEnv('manager'));
+const webRendered = renderHarness(harnessEnv('web'));
+const rendered = {
+    manager: managerRendered.manager,
+    web: webRendered.web,
+    token: webRendered.token,
+    malicious: managerRendered.malicious,
+    lexicon: managerRendered.lexicon
+};
+const badManagerRendered = renderHarness(harnessEnv('manager', true));
+const badWebRendered = renderHarness(harnessEnv('web', true));
+const renderedBad = {manager: badManagerRendered.manager, web: badWebRendered.web};
 
 function scriptBody(html) {
     const match = /<script>([\s\S]*?)<\/script>/i.exec(html);
@@ -286,6 +314,7 @@ function inlineCase(label, encodedHtml, seed, checkEscaping) {
     const html = decode(encodedHtml);
     check(html.split(/<\/script>/i).length === 2, label + ' - exactly one closing script tag');
     check(html.indexOf('</script><script>') === -1, label + ' - no injected script tag');
+    // Deliberately pinned to the HEX_* flags: default json_encode() would escape only the slash.
     if (checkEscaping !== false) {
         check(
             html.indexOf('\\u003C') !== -1 && html.indexOf('\\u0026') !== -1
@@ -304,10 +333,11 @@ function inlineCase(label, encodedHtml, seed, checkEscaping) {
     const second = execute(context, body, 'inline.js');
     check(!second, label + ' - inline can execute twice');
 
-    return context;
+    return {context: context, body: body};
 }
 
-const renderedManagerContext = inlineCase('plugin manager', rendered.manager.html[0], {sentinel: 42});
+const managerResult = inlineCase('plugin manager', rendered.manager.html[0], {sentinel: 42});
+const renderedManagerContext = managerResult.context;
 check(
     !!renderedManagerContext.controlErrorLog && renderedManagerContext.controlErrorLog.sentinel === 42
         && renderedManagerContext.controlErrorLog.config.name === rendered.malicious,
@@ -322,7 +352,8 @@ check(
     'plugin manager: asset URL is cache-busted'
 );
 
-const renderedWebContext = inlineCase('plugin web', rendered.web.startup[0], {sentinel: 42});
+const webResult = inlineCase('plugin web', rendered.web.startup[0], {sentinel: 42});
+const renderedWebContext = webResult.context;
 check(
     !!renderedWebContext.controlErrorLog && renderedWebContext.controlErrorLog.sentinel === 42
         && renderedWebContext.controlErrorLog.token === rendered.token,
@@ -342,16 +373,20 @@ check(
     'plugin web: frontend script is registered'
 );
 
-const badManager = inlineCase('plugin manager invalid UTF-8', renderedBad.manager.html[0], null, false);
+const badManagerResult = inlineCase('plugin manager invalid UTF-8', renderedBad.manager.html[0], null, false);
+const badManager = badManagerResult.context;
 check(
     !!badManager.controlErrorLog && Object.keys(badManager.controlErrorLog.config).length === 0,
     'plugin manager: invalid UTF-8 falls back to an empty config'
 );
-const badWeb = inlineCase('plugin web invalid UTF-8', renderedBad.web.startup[0], null, false);
+const badWebResult = inlineCase('plugin web invalid UTF-8', renderedBad.web.startup[0], null, false);
+const badWeb = badWebResult.context;
 check(
     !!badWeb.controlErrorLog && Object.keys(badWeb.controlErrorLog).length === 0,
     'plugin web: invalid UTF-8 falls back to an empty object'
 );
+check(badManagerResult.body.indexOf('config = {}') !== -1, 'plugin manager: empty fallback literal is generated');
+check(badWebResult.body.indexOf('Object.assign(window.controlErrorLog, {})') !== -1, 'plugin web: empty fallback literal is generated');
 
 ['en', 'ru', 'nl'].forEach(function (language) {
     const entry = rendered.lexicon[language];
@@ -367,12 +402,38 @@ const chunk = decode(rendered.web.blocks[0]);
     check(chunk.indexOf('id="' + id + '"') !== -1, 'frontend chunk contains ' + id);
 });
 
+check(rendered.web.chunkName === 'errorLogPanel.tpl', 'plugin web requests the real panel chunk');
+check(rendered.manager.permissionChecks.indexOf('error_log_view') !== -1, 'plugin manager checks error_log_view');
+check(rendered.web.permissionChecks.indexOf('error_log_view') !== -1, 'plugin web checks error_log_view');
+check(
+    rendered.manager.processorCalls.some(function (call) {
+        return call.action === 'mgr/get' && call.properties.includeContent === false;
+    }),
+    'plugin manager requests config without log content'
+);
+check(
+    rendered.web.processorCalls.some(function (call) {
+        return call.action === 'web/get' && call.properties.token === rendered.token;
+    }),
+    'plugin web requests config with the session token'
+);
+check(
+    rendered.web.authChecks.indexOf('mgr') !== -1 && rendered.web.authChecks.indexOf('web') !== -1,
+    'plugin web checks both manager and frontend authentication'
+);
+
 const webDom = createContext();
 execute(webDom, webScript, 'default.js');
 ['side-panel-wrapper', 'side-button-open', 'side-button-refresh', 'side-button-clear', 'side-panel-close-button'].forEach(function (id) {
     check(webDom.__domIds.indexOf(id) !== -1, 'web script queries ' + id);
 });
-check(!/\bvar\b/.test(managerScript) && !/\bvar\b/.test(webScript), 'JS files use only let/const, no var');
+// The test file itself contains the word "var" in the checking regex, so only product assets are checked.
+execFileSync('git', ['ls-files', '*.js'], {encoding: 'utf8'}).trim().split('\n')
+    .filter(function (file) { return file && file.indexOf('tests/') !== 0; })
+    .forEach(function (file) {
+    const source = fs.readFileSync(path.join(root, file), 'utf8');
+    check(!/\bvar\b/.test(source), file + ' uses only let/const, no var');
+});
 
 managerCase(true);
 managerCase(false);

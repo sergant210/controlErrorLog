@@ -19,5 +19,7 @@ js-check:
 js-test:
 	node tests/controlerrorlog-global-test.js
 
+DIFF_BASE ?= $(shell git merge-base origin/master HEAD 2>/dev/null || echo HEAD)
+
 diff-check:
-	git diff --check HEAD
+	git diff --check $(DIFF_BASE)
