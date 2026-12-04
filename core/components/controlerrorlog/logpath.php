@@ -24,23 +24,29 @@ if (!function_exists('celGetLogTargetOptions')) {
 
 if (!function_exists('celGetLogDir')) {
     /**
-     * Directory containing the MODX error log, with a trailing separator.
+     * Path prefix for the MODX error log.
      *
-     * MODX normally resolves {core_path}-style placeholders when it builds the
-     * configuration; they are resolved here too for setups where settings are
-     * loaded without that step.
+     * For an active FILE log target this is the literal filepath option: xPDO
+     * concatenates it with the filename, so it may be a prefix without a
+     * trailing separator. For system settings it is a directory with a trailing
+     * separator. MODX normally resolves {core_path}-style placeholders when it
+     * builds the configuration; they are resolved here too for settings loaded
+     * without that step.
      *
      * @param modX $modx
      * @return string
      */
     function celGetLogDir($modx)
     {
-        $default = $modx->getOption(xPDO::OPT_CACHE_PATH) . xPDOCacheManager::LOG_DIR;
         $options = celGetLogTargetOptions($modx);
-        $path = isset($options['filepath']) ? $options['filepath'] : null;
-        if (!is_scalar($path) || empty($path)) {
-            $path = $modx->getOption('error_log_filepath', null, $default);
+        // xPDO writes to filepath . filename literally for a runtime target:
+        // the filepath may be a prefix rather than a directory, so keep it as is.
+        if (isset($options['filepath']) && is_scalar($options['filepath']) && $options['filepath'] !== '') {
+            return (string)$options['filepath'];
         }
+
+        $default = $modx->getOption(xPDO::OPT_CACHE_PATH) . xPDOCacheManager::LOG_DIR;
+        $path = $modx->getOption('error_log_filepath', null, $default);
         if (!is_scalar($path) || empty($path)) {
             $path = $default;
         }
@@ -80,7 +86,9 @@ if (!function_exists('celGetLogFilename')) {
 
 if (!function_exists('celGetLogFile')) {
     /**
-     * Full path for a trusted relative filename (from configuration or a generated copy name).
+     * Full path for a relative filename from configuration, a runtime log target
+     * or a generated copy name. Traversal segments are dropped because runtime
+     * targets can be built from user-provided values.
      *
      * @param modX $modx
      * @param string|null $filename
@@ -89,9 +97,16 @@ if (!function_exists('celGetLogFile')) {
     function celGetLogFile($modx, $filename = null)
     {
         $relative = $filename === null ? celGetLogFilename($modx) : $filename;
-        $relative = is_scalar($relative) ? ltrim((string)$relative, '/\\') : '';
+        $relative = is_scalar($relative) ? str_replace('\\', '/', (string)$relative) : '';
+        $segments = [];
+        foreach (explode('/', $relative) as $segment) {
+            if ($segment === '' || $segment === '.' || $segment === '..') {
+                continue;
+            }
+            $segments[] = $segment;
+        }
 
-        return celGetLogDir($modx) . $relative;
+        return celGetLogDir($modx) . implode('/', $segments);
     }
 }
 

@@ -39,6 +39,36 @@ class celTestCacheManager
     }
 }
 
+class celTestOptions implements ArrayAccess
+{
+    private $data;
+
+    public function __construct(array $data)
+    {
+        $this->data = $data;
+    }
+
+    public function offsetExists($offset)
+    {
+        return isset($this->data[$offset]);
+    }
+
+    public function offsetGet($offset)
+    {
+        return isset($this->data[$offset]) ? $this->data[$offset] : null;
+    }
+
+    public function offsetSet($offset, $value)
+    {
+        $this->data[$offset] = $value;
+    }
+
+    public function offsetUnset($offset)
+    {
+        unset($this->data[$offset]);
+    }
+}
+
 class modX
 {
     protected $config;
@@ -333,14 +363,49 @@ $check(
     'non-scalar target filepath falls back to the setting'
 );
 $check(
-    $defaultDir . 'runtime.log',
+    '/runtime/logsruntime.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => '/runtime/logs', 'filename' => 'runtime.log']])),
+    'runtime target filepath is concatenated literally, without adding a separator'
+);
+$check(
+    '{cache_path}logs/runtime.log',
     celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => '{cache_path}logs/', 'filename' => 'runtime.log']])),
-    'placeholder in an active target filepath is expanded'
+    'placeholders in a runtime target filepath are not resolved (xPDO writes them literally)'
+);
+$check(
+    'C:\\logs\\runtime.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => 'C:\\logs\\', 'filename' => 'runtime.log']])),
+    'windows runtime target filepath is used literally'
 );
 $check(
     '/runtime/logs/archive/runtime.log',
     celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => '/runtime/logs/', 'filename' => 'archive/runtime.log']])),
     'active target filename may contain a subdirectory'
+);
+$check(
+    '/runtime/logs/runtime.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filename' => '../../runtime.log', 'filepath' => '/runtime/logs/']])),
+    'traversal segments are stripped from runtime target filenames'
+);
+$check(
+    '/setting/logs/setting.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => []])),
+    'empty target options fall back to settings'
+);
+$check(
+    '/setting/logs/setting.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => new celTestOptions($target['options'])])),
+    'non-array target options fall back to settings'
+);
+$check(
+    '/runtime/logs/setting.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => '/runtime/logs/', 'filename' => '0']])),
+    "'0' runtime target filename falls back to the setting"
+);
+$check(
+    '/runtime/logs/setting.log',
+    celGetLogFile(new modX($settingConfig, ['target' => 'FILE', 'options' => ['filepath' => '/runtime/logs/', 'filename' => ['runtime.log']]])),
+    'non-scalar runtime target filename falls back to the setting'
 );
 
 $runtimeProcessor = new celLogPathTestProcessor(new modX($settingConfig, $target));
@@ -387,6 +452,26 @@ foreach (glob($tmp . '/*') as $file) {
 }
 rmdir($tmp . '/archive');
 rmdir($tmp);
+
+// The same processors with an active runtime log target.
+$targetTmp = sys_get_temp_dir() . '/cel-logpath-target-test-' . getmypid();
+mkdir($targetTmp, 0777, true);
+$targetModx = new modX($settingConfig, [
+    'target' => 'FILE',
+    'options' => ['filepath' => $targetTmp . '/', 'filename' => 'runtime_errors.log'],
+]);
+$targetLog = celGetLogFile($targetModx);
+file_put_contents($targetLog, "runtime\n");
+$targetFiles = (new celSystemErrorLogGetFilesProcessor($targetModx))->process();
+$targetIds = [];
+foreach ($targetFiles['object'] as $file) {
+    $targetIds[] = $file['id'];
+}
+$check(true, in_array('runtime_errors.log', $targetIds, true), 'getfiles uses the active target filename');
+(new controlErrorLogClearProcessor($targetModx))->process();
+$check('', file_get_contents($targetLog), 'clear uses the active target path');
+unlink($targetLog);
+rmdir($targetTmp);
 
 echo $failures ? "\n{$failures} test(s) failed.\n" : "\nAll tests passed.\n";
 exit($failures ? 1 : 0);
