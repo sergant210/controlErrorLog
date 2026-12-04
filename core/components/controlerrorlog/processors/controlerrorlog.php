@@ -12,7 +12,7 @@ abstract class controlErrorLogProcessor extends modProcessor
     {
         $secret = isset($_SESSION['controlerrorlog']['token']) ? $_SESSION['controlerrorlog']['token'] : null;
 
-        return controlErrorLogTokenGuard::matches($secret, $this->getProperty('token'));
+        return \controlErrorLog\TokenGuard::matches($secret, $this->getProperty('token'));
     }
 
     protected function getLogFilename()

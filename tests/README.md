@@ -9,7 +9,8 @@ make test
 Что проверяется:
 
 - `php -l` по всем PHP-файлам репозитория;
-- `tests/logpath-test.php` — резолвинг путей, копий и прав;
+- `tests/logpath-test.php` — резолвинг путей, копий и прав, проверки токена в web-процессорах;
+- `tests/token-test.php` — валидация токена, приведение скаляров и порядок аргументов `hash_equals()` (#40);
 - `node --check` по всем JS-файлам;
 - `tests/controlerrorlog-global-test.js` — инициализация глобального `controlErrorLog` и поведение инлайн-конфигов плагина;
 - `git diff --check`.

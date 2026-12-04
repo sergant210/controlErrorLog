@@ -1,20 +1,32 @@
 <?php
 
+namespace controlErrorLog;
+
 /**
  * Token validation shared by the public API entry point and web processors.
  */
-class controlErrorLogTokenGuard
+class TokenGuard
 {
     /**
-     * A request token must be a non-empty string. Arrays (token[]=1), null
-     * and other scalars are rejected before they reach hash_equals().
+     * Normalize a token received from a request to a non-empty string.
+     * Non-scalar values and empty strings are rejected.
      *
      * @param mixed $value
-     * @return bool
+     * @return string|null
      */
-    public static function isRequestToken($value)
+    public static function normalize($value)
     {
-        return is_string($value) && $value !== '';
+        if (self::isNonEmptyString($value)) {
+            return $value;
+        }
+        if (is_int($value) || is_float($value)) {
+            return (string)$value;
+        }
+        if ($value === true) {
+            return '1';
+        }
+
+        return null;
     }
 
     /**
@@ -27,20 +39,24 @@ class controlErrorLogTokenGuard
      */
     public static function matches($secret, $candidate)
     {
-        if (!is_string($secret) || $secret === '' || !self::isRequestToken($candidate)) {
+        if (!self::isNonEmptyString($secret)) {
+            return false;
+        }
+        $candidate = self::normalize($candidate);
+        if ($candidate === null) {
             return false;
         }
 
-        return static::equals($secret, $candidate);
+        // Unqualified call: controlErrorLog\hash_equals() in tests, global in production.
+        return hash_equals($secret, $candidate);
     }
 
     /**
-     * @param string $known
-     * @param string $user
+     * @param mixed $value
      * @return bool
      */
-    protected static function equals($known, $user)
+    private static function isNonEmptyString($value)
     {
-        return hash_equals($known, $user);
+        return is_string($value) && $value !== '';
     }
 }

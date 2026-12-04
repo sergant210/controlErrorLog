@@ -1,28 +1,27 @@
 <?php
 
-require_once dirname(__DIR__, 3) . '/core/components/controlerrorlog/token.php';
-
 /**
- * Return an API error as JSON with the given HTTP status.
+ * Return an API response as JSON with the given HTTP status.
  *
  * @param int $status
- * @param string $message
+ * @param array $response
  */
-function celApiError($status, $message)
+function celApiRespond($status, array $response)
 {
-    header($status === 403 ? 'HTTP/1.1 403 Forbidden' : 'HTTP/1.1 500 Internal Server Error');
+    http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
-    exit(json_encode(['success' => false, 'message' => $message]));
+    @session_write_close();
+    exit(json_encode($response));
 }
 
-$action = isset($_POST['action']) && is_string($_POST['action']) ? $_POST['action'] : '';
-$token = isset($_POST['token']) ? $_POST['token'] : null;
-if ($action === '' || !controlErrorLogTokenGuard::isRequestToken($token)) {
-    celApiError(403, 'Access denied');
+$action = isset($_POST['action']) && is_string($_POST['action']) && $_POST['action'] !== '' ? $_POST['action'] : '';
+if ($action === '') {
+    celApiRespond(403, ['success' => false, 'message' => 'Access denied']);
 }
 
 if (!file_exists($_SERVER['DOCUMENT_ROOT'] . '/config.core.php')) {
-    celApiError(500, 'Server initialization error!');
+    header("HTTP/1.1 500 Internal Server Error");
+    exit('Server initialization error!');
 }
 define('MODX_API_MODE', true);
 
@@ -33,7 +32,16 @@ $modx->initialize('web');
 $modx->getService('error','error.modError', '', '');
 $modx->lexicon->load('core:default');
 
-$path = $modx->getOption('controlerrorlog_core_path', null, $modx->getOption('core_path') . 'components/controlerrorlog/') . 'processors/';
+$corePath = $modx->getOption('controlerrorlog_core_path', null, $modx->getOption('core_path') . 'components/controlerrorlog/');
+require_once $corePath . 'token.php';
+
+$token = \controlErrorLog\TokenGuard::normalize(isset($_POST['token']) ? $_POST['token'] : null);
+if ($token === null) {
+    celApiRespond(403, ['success' => false, 'message' => 'Access denied']);
+}
+$_POST['token'] = $token;
+
+$path = $corePath . 'processors/';
 
 switch ($action) {
     case 'web/get':
@@ -50,11 +58,5 @@ switch ($action) {
 }
 
 $response = $result->response;
-
-if ($result->isError()) {
-    header("HTTP/1.1 403 Forbidden");
-}
 unset($response['total'], $response['errors']);
-
-@session_write_close();
-exit(json_encode($response));
+celApiRespond($result->isError() ? 403 : 200, $response);
