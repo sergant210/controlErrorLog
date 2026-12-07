@@ -20,9 +20,16 @@ class controlErrorLogWebClearProcessor extends controlErrorLogProcessor
         $path = dirname(__DIR__) . '/';
         /** @var modProcessorResponse $response */
         $response = $this->modx->runProcessor('mgr/clear', $this->getProperties(), ['processors_path' => $path]);
+        if ($response->isError()) {
+            return $response->response;
+        }
 
-        $response->response['object']['messages_count'] = 0;
-        unset($response->response['object']['isDeleted']);
+        $object = isset($response->response['object']) && is_array($response->response['object'])
+            ? $response->response['object']
+            : [];
+        $object['messages_count'] = 0;
+        unset($object['isDeleted']);
+        $response->response['object'] = $object;
 
         return $response->response;
     }
