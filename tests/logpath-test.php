@@ -1009,6 +1009,8 @@ if (DIRECTORY_SEPARATOR !== '\\' && !is_readable($unreadable)) {
     $unreadableResponse = (new controlErrorLogGetProcessor($unreadableModx))->process();
     $check(false, $unreadableResponse['success'], 'unreadable log returns a failure');
     $check(true, !empty($unreadableResponse['message']), 'unreadable log failure has a message');
+    $configOnlyResponse = (new controlErrorLogGetProcessor($unreadableModx, ['includeContent' => false]))->process();
+    $check(true, $configOnlyResponse['success'], 'config-only request still succeeds for an unreadable log');
     $expose = new celUnreadableExposeProcessor($unreadableModx);
     $check([], $expose->lines($unreadable), 'readFile yields nothing for an unreadable file');
     $check('', $expose->raw($unreadable), 'getRawContent returns empty for an unreadable file');
