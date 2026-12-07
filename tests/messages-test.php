@@ -160,6 +160,31 @@ $check('no line', $shapesMessages[6]->message, 'file without line keeps its mess
 $check('7', $shapesMessages[7]->line, 'line without file is parsed');
 $check('no file', $shapesMessages[7]->message, 'line without file keeps its message');
 
+// Edge cases reported by review.
+$edgeLog = $tmp . '/edge.log';
+file_put_contents($edgeLog, implode('', [
+    "[2026-12-04 10:00:00] (ERROR in foo @ bar @ /x.php : 1) msg\r\n",
+    "[2026-12-04 10:01:00] (ERROR @ /x.php : 1) first line\nsecond line\n",
+    "[2026-12-04 10:02:00] (warn) lowercase\n",
+    "[2026-12-04 10:03:00] (ERROR @ /x.php : 1)no-space\n",
+]));
+clearstatcache(true, $edgeLog);
+$edgeConfig = array_merge($config, ['error_log_filename' => 'edge.log']);
+$edge = new celMessagesTestGetProcessor(new modX($edgeConfig), ['includeMessages' => true]);
+$edgeMessages = $edge->process()['object']['messages'];
+$check(4, count($edgeMessages), 'edge-case lines are parsed as separate entries');
+$check('foo @ bar', $edgeMessages[0]->def, 'def containing " @ " keeps the full def');
+$check('/x.php', $edgeMessages[0]->file, 'def containing " @ " keeps the file');
+$check('1', $edgeMessages[0]->line, 'def containing " @ " keeps the line');
+$check('msg', $edgeMessages[0]->message, 'def containing " @ " keeps the message');
+$check("/x.php", $edgeMessages[1]->file, 'multiline message keeps metadata file');
+$check("1", $edgeMessages[1]->line, 'multiline message keeps metadata line');
+$check("first line\nsecond line", $edgeMessages[1]->message, 'multiline continuation stays in the message');
+$check('', $edgeMessages[2]->type, 'lowercase type falls back');
+$check('(warn) lowercase', $edgeMessages[2]->message, 'lowercase type fallback keeps content');
+$check('', $edgeMessages[3]->type, 'malformed no-space separator falls back');
+$check('(ERROR @ /x.php : 1)no-space', $edgeMessages[3]->message, 'malformed no-space separator keeps content');
+
 // A payload signed with an older message version must be rejected.
 $versionConfig = array_merge($config, ['controlerrorlog.cache_table' => true]);
 $versionCache = new celTestCacheManager();
@@ -268,7 +293,7 @@ $forwarded = isset($webModx->processorCalls[0]['properties'])
     : [];
 $check(false, array_key_exists('includeMessages', $forwarded), 'web/get does not forward includeMessages to mgr/get');
 
-foreach ([$log, $bigLog, $emptyLog, $weirdLog, $shapesLog] as $file) {
+foreach ([$log, $bigLog, $emptyLog, $weirdLog, $shapesLog, $edgeLog] as $file) {
     unlink($file);
 }
 rmdir($tmp);

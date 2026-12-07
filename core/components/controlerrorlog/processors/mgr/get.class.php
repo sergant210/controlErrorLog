@@ -376,15 +376,24 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
             $logMessage->file = isset($match[3]) ? $match[3] : '';
             $logMessage->line = isset($match[4]) ? $match[4] : '';
             $logMessage->message = isset($match[5]) ? $match[5] : '';
+            // Lazy def can stop too early when def itself contains " @ ".
+            if ($logMessage->def !== '' && strpos($logMessage->file, ' @ ') !== false) {
+                $pos = strrpos($logMessage->file, ' @ ');
+                $logMessage->def .= ' @ ' . substr($logMessage->file, 0, $pos);
+                $logMessage->file = substr($logMessage->file, $pos + 3);
+            }
             if ($logMessage->def !== '') {
                 $this->defExists = true;
             }
         } elseif (preg_match('/^\(([A-Z]+)\)\s?(.*)$/s', $content, $match)) {
             $logMessage->type = $match[1];
+            $logMessage->def = '';
+            $logMessage->file = '';
+            $logMessage->line = '';
             $logMessage->message = $match[2];
         } else {
             $logMessage->type = '';
-            $logMessage->message = $logMessage->_content;
+            $logMessage->message = $content;
         }
         unset($logMessage->_content);
     }
