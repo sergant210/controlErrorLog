@@ -11,7 +11,7 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
 
     /** @var string $file */
     protected $file;
-    /** @var int $size */
+    /** @var int|float $size */
     protected $size;
     /** @var int $count */
     protected $count = 0;
@@ -118,6 +118,9 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
      */
     protected function getRawContent($file)
     {
+        if ($file === '' || !file_exists($file)) {
+            return '';
+        }
         $content = @file_get_contents($file);
 
         return $content === false ? '' : $content;
@@ -279,8 +282,12 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
     protected function getFileHash()
     {
         if ($this->fileHash === null) {
-            $hash = @md5_file($this->file);
-            $this->fileHash = $hash === false ? '' : $hash;
+            if ($this->file === '') {
+                $this->fileHash = '';
+            } else {
+                $hash = @md5_file($this->file);
+                $this->fileHash = $hash === false ? '' : $hash;
+            }
         }
 
         return $this->fileHash;
@@ -400,6 +407,9 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
 
     protected function readFile($path)
     {
+        if ($path === '') {
+            return;
+        }
         $handle = @fopen($path, 'rb');
         if (!is_resource($handle)) {
             return;
@@ -438,7 +448,11 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
 
     protected function getSize($convert = false)
     {
-        $this->size = $size = isset($this->size) ? $this->size : (int)@filesize($this->file);
+        $raw = isset($this->size)
+            ? $this->size
+            : (($this->file === '') ? false : @filesize($this->file));
+        $this->size = ($raw === false) ? 0 : $raw;
+        $size = $this->size;
         if ($convert) {
             if ($this->size >= 1048576) {
                 $size = round($this->size / 1024 / 1024, 2) . 'Mb';

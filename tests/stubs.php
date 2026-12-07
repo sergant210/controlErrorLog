@@ -127,7 +127,7 @@ class celTestProcessorResponse
 
     public function isError()
     {
-        return empty($this->response['success']);
+        return empty($this->response) || empty($this->response['success']);
     }
 }
 
