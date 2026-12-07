@@ -1084,7 +1084,8 @@ if (DIRECTORY_SEPARATOR !== '\\' && !is_readable($unreadable)) {
     ]);
     $unreadableResponse = (new controlErrorLogGetProcessor($unreadableModx))->process();
     $check(false, $unreadableResponse['success'], 'unreadable log returns a failure');
-    $check(true, !empty($unreadableResponse['message']), 'unreadable log failure has a message');
+    $check('en:errorlog_file_not_readable', $unreadableResponse['message'], 'unreadable log failure has a message');
+    $check('error.log', $unreadableResponse['object']['name'], 'unreadable log failure keeps the file name');
     $configOnlyResponse = (new controlErrorLogGetProcessor($unreadableModx, ['includeContent' => false]))->process();
     $check(true, $configOnlyResponse['success'], 'config-only request still succeeds for an unreadable log');
     $expose = new celUnreadableExposeProcessor($unreadableModx);
@@ -1092,6 +1093,10 @@ if (DIRECTORY_SEPARATOR !== '\\' && !is_readable($unreadable)) {
     $check('', $expose->raw($unreadable), 'getRawContent returns empty for an unreadable file');
     $check('', $expose->hash($unreadable), 'getFileHash returns empty for an unreadable file');
     $check('', $expose->last($unreadable, filesize($unreadable)), 'getLastLines returns empty for an unreadable file');
+    $check([], $expose->lines(''), 'readFile yields nothing for an empty path');
+    $check('', $expose->raw(''), 'getRawContent returns empty for an empty path');
+    $check('', $expose->hash(''), 'getFileHash returns empty for an empty path');
+    $check('', $expose->last('', 0), 'getLastLines returns empty for an empty path');
 } else {
     echo "skip - unreadable log test (root or Windows)\n";
 }
@@ -1107,13 +1112,14 @@ class celFailingRunProcessorModx extends modX
         return new celTestProcessorResponse([
             'success' => false,
             'message' => 'Log file is not readable.',
-            'object' => [],
+            'object' => ['name' => 'error.log'],
         ]);
     }
 }
 $webFailure = (new controlErrorLogWebGetProcessor(new celFailingRunProcessorModx()))->process();
 $check(false, $webFailure['success'], 'web/get propagates a nested processor failure');
 $check('Log file is not readable.', $webFailure['message'], 'web/get keeps the nested failure message');
+$check(['name' => 'error.log'], $webFailure['object'], 'web/get does not rebuild the failure object');
 
 echo $failures ? "\n{$failures} test(s) failed.\n" : "\nAll tests passed.\n";
 exit($failures ? 1 : 0);

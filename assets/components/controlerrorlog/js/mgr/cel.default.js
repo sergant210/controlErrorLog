@@ -343,6 +343,12 @@ Ext.extend(ControlErrorLog, Ext.Component, {
 									delete(controlErrorLog.config.log);
 									delete(controlErrorLog.config.messages);
 								}
+							},
+							"failure": {
+								fn: function (r) {
+									const message = (r && r.message) ? r.message : _('error');
+									MODx.msg.alert(_('error'), message);
+								}
 							}
 						}
 					});
@@ -395,8 +401,14 @@ Ext.extend(ControlErrorLog, Ext.Component, {
 			listeners: {
 				success: {
 					fn: function (r) {
+						if (!r || !r.object) return;
 						controlErrorLog.config.empty = r.object.empty;
 						document.getElementById("errorlog-link").className = controlErrorLog.getClass(controlErrorLog.config.empty);
+					}
+				},
+				failure: {
+					fn: function () {
+						// Background poll: avoid modal alert storms.
 					}
 				}
 			}
