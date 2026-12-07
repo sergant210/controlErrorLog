@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- [#60] `web/clear` now propagates nested processor failures instead of returning a modified success-shaped response; `web/get` also guards against missing response fields.
 - [#61] `control_frontend` fallback in the plugin now matches the transport default (`false`), so the frontend panel stays opt-in when the setting is missing.
 - [#67] Cron no longer saves the log hash after a failed mail send, so the next run retries the notification; the cron script exits with code 1 on mail errors.
 - [#58] Unreadable log failures are shown in the manager UI instead of being silently ignored; empty-path and size handling are hardened in the log reader.

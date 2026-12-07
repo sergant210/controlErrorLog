@@ -1121,5 +1121,69 @@ $check(false, $webFailure['success'], 'web/get propagates a nested processor fai
 $check('Log file is not readable.', $webFailure['message'], 'web/get keeps the nested failure message');
 $check(['name' => 'error.log'], $webFailure['object'], 'web/get does not rebuild the failure object');
 
+// web/clear must propagate a nested processor failure (#60).
+class celFailingClearRunProcessorModx extends modX
+{
+    public function runProcessor($action, array $properties = [], array $options = [])
+    {
+        return new celTestProcessorResponse([
+            'success' => false,
+            'message' => 'Log file is not readable.',
+            'object' => ['name' => 'error.log', 'isDeleted' => true],
+        ]);
+    }
+}
+$webClearFailure = (new controlErrorLogWebClearProcessor(new celFailingClearRunProcessorModx()))->process();
+$check(false, $webClearFailure['success'], 'web/clear propagates a nested processor failure');
+$check('Log file is not readable.', $webClearFailure['message'], 'web/clear keeps the nested failure message');
+$check(['name' => 'error.log', 'isDeleted' => true], $webClearFailure['object'], 'web/clear does not modify the failure object');
+
+class celFailingClearNoObjectModx extends modX
+{
+    public function runProcessor($action, array $properties = [], array $options = [])
+    {
+        return new celTestProcessorResponse([
+            'success' => false,
+            'message' => 'Error on deleting/clearing the file.',
+        ]);
+    }
+}
+$webClearNoObject = (new controlErrorLogWebClearProcessor(new celFailingClearNoObjectModx()))->process();
+$check([
+    'success' => false,
+    'message' => 'Error on deleting/clearing the file.',
+], $webClearNoObject, 'web/clear returns a no-object failure response unchanged');
+
+class celClearRunProcessorModx extends modX
+{
+    public function runProcessor($action, array $properties = [], array $options = [])
+    {
+        return new celTestProcessorResponse([
+            'success' => true,
+            'message' => '',
+            'object' => ['name' => 'error.log', 'isDeleted' => true, 'messages_count' => 5],
+        ]);
+    }
+}
+$webClearSuccess = (new controlErrorLogWebClearProcessor(new celClearRunProcessorModx()))->process();
+$check(true, $webClearSuccess['success'], 'web/clear returns nested success');
+$check(0, $webClearSuccess['object']['messages_count'], 'web/clear resets messages_count');
+$check(false, array_key_exists('isDeleted', $webClearSuccess['object']), 'web/clear removes isDeleted');
+
+class celClearMalformedObjectModx extends modX
+{
+    public function runProcessor($action, array $properties = [], array $options = [])
+    {
+        return new celTestProcessorResponse([
+            'success' => true,
+            'message' => '',
+        ]);
+    }
+}
+$webClearMalformed = (new controlErrorLogWebClearProcessor(new celClearMalformedObjectModx()))->process();
+$check(true, $webClearMalformed['success'], 'web/clear tolerates a missing success object');
+$check(0, $webClearMalformed['object']['messages_count'], 'web/clear sets messages_count on malformed success object');
+$check(false, array_key_exists('isDeleted', $webClearMalformed['object']), 'web/clear omits isDeleted on malformed success object');
+
 echo $failures ? "\n{$failures} test(s) failed.\n" : "\nAll tests passed.\n";
 exit($failures ? 1 : 0);

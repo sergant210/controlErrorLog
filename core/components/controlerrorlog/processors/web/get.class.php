@@ -27,20 +27,23 @@ class controlErrorLogWebGetProcessor extends controlErrorLogProcessor
         if ($response->isError()) {
             return $response->response;
         }
+        $source = isset($response->response['object']) && is_array($response->response['object'])
+            ? $response->response['object']
+            : [];
         $object = [];
         foreach (['tooLarge', 'size', 'empty', 'log', 'messages_count'] as $key) {
-            $object[$key] = $response->response['object'][$key];
+            $object[$key] = array_key_exists($key, $source) ? $source[$key] : null;
         }
         $object['config'] = [
-            'format_output' => $response->response['object']['format_output'],
-            'last' => $response->response['object']['last'],
-            'from_cache' => $response->response['object']['from_cache'],
-            'tpl' => $response->response['object']['tpl'],
+            'format_output' => array_key_exists('format_output', $source) ? $source['format_output'] : null,
+            'last' => array_key_exists('last', $source) ? $source['last'] : null,
+            'from_cache' => array_key_exists('from_cache', $source) ? $source['from_cache'] : null,
+            'tpl' => array_key_exists('tpl', $source) ? $source['tpl'] : null,
         ];
         $response->response['object'] = $object;
-        if ($object['tooLarge']) {
+        if (!empty($object['tooLarge'])) {
             $response->response['message'] = $this->modx->lexicon('errorlog_web_too_large');
-            $response->response['message'] .= $this->modx->lexicon('errorlog_web_last_lines', ['last' => $object['last']]);
+            $response->response['message'] .= $this->modx->lexicon('errorlog_web_last_lines', ['last' => $object['config']['last']]);
         }
 
         return $response->response;
