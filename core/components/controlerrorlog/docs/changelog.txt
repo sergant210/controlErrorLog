@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- [#64] The empty log table is rendered from the manager lexicon instead of hardcoded Russian headers, and the Dutch lexicon no longer contains English strings.
+
 ## [1.5.0-pl] - 2026-12-04
 
 The changes since 1.4.6-pl add new settings, endpoints and response fields, so the minor version is bumped instead of the patch version.
