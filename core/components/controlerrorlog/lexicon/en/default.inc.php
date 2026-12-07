@@ -20,6 +20,7 @@ $_lang['errorlog_type'] = 'Type';
 $_lang['errorlog_def'] = 'Description';
 $_lang['errorlog_file'] = 'File';
 $_lang['errorlog_line'] = 'Line';
+$_lang['errorlog_file_not_readable'] = 'The error log file is not readable.';
 
 $_lang['errorlog_web_too_large'] = '<h3>The error log is too large to be viewed.</h3>';
 $_lang['errorlog_web_last_lines'] = '<h4>The last [[+last]] lines.</h4>';

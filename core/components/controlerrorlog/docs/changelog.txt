@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- [#58] An unreadable error log file returns a failure with a clear message instead of a TypeError on PHP 8.
 - [#64] The empty log table is rendered from the manager lexicon instead of hardcoded Russian headers, and the Dutch lexicon no longer contains English strings.
 
 ## [1.5.0-pl] - 2026-12-04

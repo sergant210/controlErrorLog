@@ -41,6 +41,11 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
         $includeContent = $this->getProperty('includeContent', true);
         $includeMessages = filter_var($this->getProperty('includeMessages', false), FILTER_VALIDATE_BOOLEAN);
         $this->file = $this->resolveRequestedLog();
+        if ($includeContent && $this->file !== '' && file_exists($this->file) && !is_readable($this->file)) {
+            return $this->failure($this->modx->lexicon('errorlog_file_not_readable'), [
+                'name' => basename($this->file),
+            ]);
+        }
         $content = '';
         $size = '0Kb';
         $empty = true;
@@ -113,7 +118,9 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
      */
     protected function getRawContent($file)
     {
-        return file_get_contents($file);
+        $content = @file_get_contents($file);
+
+        return $content === false ? '' : $content;
     }
 
     /**
@@ -272,7 +279,8 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
     protected function getFileHash()
     {
         if ($this->fileHash === null) {
-            $this->fileHash = md5_file($this->file);
+            $hash = @md5_file($this->file);
+            $this->fileHash = $hash === false ? '' : $hash;
         }
 
         return $this->fileHash;
@@ -377,11 +385,19 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
         unset($logMessage->_content);
     }
 
-    protected function readFile($path) {
-        $handle = fopen($path, "rb");
+    protected function readFile($path)
+    {
+        $handle = @fopen($path, 'rb');
+        if (!is_resource($handle)) {
+            return;
+        }
 
-        while(!feof($handle)) {
-            yield fgets($handle);
+        while (!feof($handle)) {
+            $line = fgets($handle);
+            if ($line === false) {
+                break;
+            }
+            yield $line;
         }
 
         fclose($handle);
@@ -391,7 +407,10 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
     {
         $data = [];
         if ($this->file) {
-            $handle = fopen($this->file, 'rb');
+            $handle = @fopen($this->file, 'rb');
+            if (!is_resource($handle)) {
+                return '';
+            }
             $pos = $this->size - 2048;
             fseek($handle, $pos);
             while (($line = fgets($handle)) !== false) {
@@ -406,7 +425,7 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
 
     protected function getSize($convert = false)
     {
-        $this->size = $size = isset($this->size) ? $this->size : @filesize($this->file);
+        $this->size = $size = isset($this->size) ? $this->size : (int)@filesize($this->file);
         if ($convert) {
             if ($this->size >= 1048576) {
                 $size = round($this->size / 1024 / 1024, 2) . 'Mb';
