@@ -16,3 +16,4 @@ $result = $notifier->run();
 if ($result['mail_error'] !== '') {
     print('An error occurred while trying to send the email: ' . $result['mail_error'] . "\n");
 }
+exit(controlErrorLogNotifier::exitCode($result));

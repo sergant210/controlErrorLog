@@ -46,6 +46,15 @@ class controlErrorLogNotifier
     }
 
     /**
+     * @param array $result
+     * @return int
+     */
+    public static function exitCode(array $result)
+    {
+        return (isset($result['mail_error']) && $result['mail_error'] !== '') ? 1 : 0;
+    }
+
+    /**
      * @param modX $modx
      * @param string $file
      * @return self
@@ -106,15 +115,18 @@ class controlErrorLogNotifier
         $result['old_hash'] = $old;
         $result['new_hash'] = $hash;
 
+        $sentOrNotNeeded = true;
         if (self::shouldNotify($old, $hash, $size)) {
             if ($this->mail->send($this->message)) {
                 $result['notified'] = true;
             } else {
-                $result['mail_error'] = $this->mail->error();
+                $error = $this->mail->error();
+                $result['mail_error'] = ($error !== '') ? $error : 'Mail send failed';
+                $sentOrNotNeeded = false;
             }
             $this->mail->reset();
         }
-        if ($old !== $hash) {
+        if ($old !== $hash && $sentOrNotNeeded) {
             $this->cache->set(self::CACHE_KEY, $hash, 0);
         }
 
@@ -185,6 +197,15 @@ class celModxMailAdapter
     public function error()
     {
         return $this->error;
+    }
+
+    public function reset()
+    {
+        $this->error = '';
+        if ($this->mail !== null && is_object($this->mail) && method_exists($this->mail, 'reset')) {
+            $this->mail->reset();
+        }
+        $this->mail = null;
     }
 }
 

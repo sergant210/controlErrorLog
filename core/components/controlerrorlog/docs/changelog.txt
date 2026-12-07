@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- [#67] Cron no longer saves the log hash after a failed mail send, so the next run retries the notification; the cron script exits with code 1 on mail errors.
 - [#58] Unreadable log failures are shown in the manager UI instead of being silently ignored; empty-path and size handling are hardened in the log reader.
 - [#57] Clearing a case-variant or symlink alias of the main log no longer deletes the main log file; only real copies are removed.
 - [#56] The manager window no longer drops `api_url`/`token` after a log refresh, so "Download" works after the window is opened and after refreshes.
