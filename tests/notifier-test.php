@@ -39,7 +39,7 @@ class celTestNotifierMail
     public $sends = [];
     public $resets = 0;
     public $fail = false;
-    public $error = '';
+    public $error = null;
 
     public function send(celNotificationMessage $message)
     {
@@ -50,7 +50,11 @@ class celTestNotifierMail
 
     public function error()
     {
-        return $this->fail ? 'SMTP down' : '';
+        if (!$this->fail) {
+            return '';
+        }
+
+        return $this->error !== null ? $this->error : 'SMTP down';
     }
 
     public function reset()
@@ -159,15 +163,107 @@ $check(1, $mail->resets, 'failed mail service is reset');
 $check(0, $cache->calls, 'hash is not cached when mail fails');
 $check('old', $cache->get(controlErrorLogNotifier::CACHE_KEY), 'old hash is preserved after mail failure');
 
-// After a failed send, the next run must retry and notify.
-list($retryNotifier, $retryCache, $retryMail) = $make('old', 'changed', 20, false);
+// After a failed send, the next run must retry using the same untouched cache.
+$retryMail = new celTestNotifierMail();
+$retryNotifier = new controlErrorLogNotifier([
+    'cache' => $cache,
+    'mail' => $retryMail,
+    'filesystem' => new celTestNotifierFilesystem(true, 'changed', 20),
+    'clock' => function () { return 1700000000; },
+], [
+    'file' => '/tmp/error.log',
+    'email' => 'admin@example.com',
+    'message' => new celNotificationMessage('Error log', 'Site errors', 'sender@example.com', 'Example', 'admin@example.com', 'sender@example.com'),
+]);
 $retryResult = $retryNotifier->run();
 $check(true, $retryResult['notified'], 'retry after failed send sends mail');
 $check(1, count($retryMail->sends), 'retry sends one mail');
-$check('changed', $retryCache->get(controlErrorLogNotifier::CACHE_KEY), 'retry stores the hash after success');
+$check('changed', $cache->get(controlErrorLogNotifier::CACHE_KEY), 'retry stores the hash after success');
+
+// Empty adapter error must still be treated as a failure.
+$emptyErrorMail = new celTestNotifierMail();
+$emptyErrorMail->fail = true;
+$emptyErrorMail->error = '';
+$emptyCache = new celTestNotifierCache('old');
+$emptyNotifier = new controlErrorLogNotifier([
+    'cache' => $emptyCache,
+    'mail' => $emptyErrorMail,
+    'filesystem' => new celTestNotifierFilesystem(true, 'changed', 20),
+    'clock' => function () { return 1700000000; },
+], [
+    'file' => '/tmp/error.log',
+    'email' => 'admin@example.com',
+    'message' => new celNotificationMessage('Error log', 'Site errors', 'sender@example.com', 'Example', 'admin@example.com', 'sender@example.com'),
+]);
+$emptyErrorResult = $emptyNotifier->run();
+$check(false, $emptyErrorResult['notified'], 'empty mail error is still a failed send');
+$check('Mail send failed', $emptyErrorResult['mail_error'], 'empty mail error gets a fallback message');
+$check(1, controlErrorLogNotifier::exitCode($emptyErrorResult), 'empty mail error still produces non-zero exit code');
+$check('old', $emptyCache->get(controlErrorLogNotifier::CACHE_KEY), 'empty mail error does not cache hash');
+
+// Failure, then log cleared before retry: no late notification, but cleared hash is cached.
+$clearedAfterFailCache = new celTestNotifierCache('old');
+$failedMail = new celTestNotifierMail();
+$failedMail->fail = true;
+(new controlErrorLogNotifier([
+    'cache' => $clearedAfterFailCache,
+    'mail' => $failedMail,
+    'filesystem' => new celTestNotifierFilesystem(true, 'changed', 20),
+    'clock' => function () { return 1700000000; },
+], [
+    'file' => '/tmp/error.log',
+    'email' => 'admin@example.com',
+    'message' => new celNotificationMessage('Error log', 'Site errors', 'sender@example.com', 'Example', 'admin@example.com', 'sender@example.com'),
+]))->run();
+$clearedResult = (new controlErrorLogNotifier([
+    'cache' => $clearedAfterFailCache,
+    'mail' => new celTestNotifierMail(),
+    'filesystem' => new celTestNotifierFilesystem(true, 'cleared', 0),
+    'clock' => function () { return 1700000000; },
+], [
+    'file' => '/tmp/error.log',
+    'email' => 'admin@example.com',
+    'message' => new celNotificationMessage('Error log', 'Site errors', 'sender@example.com', 'Example', 'admin@example.com', 'sender@example.com'),
+]))->run();
+$check(false, $clearedResult['notified'], 'cleared log after failed send does not notify');
+$check('cleared', $clearedAfterFailCache->get(controlErrorLogNotifier::CACHE_KEY), 'cleared hash is cached after failed send was not acknowledged');
+
+// Failure, then log changes again before retry: notify for the new state.
+$changedAgainCache = new celTestNotifierCache('old');
+$failedMail2 = new celTestNotifierMail();
+$failedMail2->fail = true;
+(new controlErrorLogNotifier([
+    'cache' => $changedAgainCache,
+    'mail' => $failedMail2,
+    'filesystem' => new celTestNotifierFilesystem(true, 'changed', 20),
+    'clock' => function () { return 1700000000; },
+], [
+    'file' => '/tmp/error.log',
+    'email' => 'admin@example.com',
+    'message' => new celNotificationMessage('Error log', 'Site errors', 'sender@example.com', 'Example', 'admin@example.com', 'sender@example.com'),
+]))->run();
+$changedAgainMail = new celTestNotifierMail();
+$changedAgainResult = (new controlErrorLogNotifier([
+    'cache' => $changedAgainCache,
+    'mail' => $changedAgainMail,
+    'filesystem' => new celTestNotifierFilesystem(true, 'changed-again', 30),
+    'clock' => function () { return 1700000000; },
+], [
+    'file' => '/tmp/error.log',
+    'email' => 'admin@example.com',
+    'message' => new celNotificationMessage('Error log', 'Site errors', 'sender@example.com', 'Example', 'admin@example.com', 'sender@example.com'),
+]))->run();
+$check(true, $changedAgainResult['notified'], 'log changed again after failed send still notifies');
+$check('changed-again', $changedAgainCache->get(controlErrorLogNotifier::CACHE_KEY), 'new hash is cached after retry on changed log');
 
 $check(1, controlErrorLogNotifier::exitCode(['mail_error' => 'SMTP down']), 'mail error produces non-zero exit code');
 $check(0, controlErrorLogNotifier::exitCode(['mail_error' => '']), 'clean run produces zero exit code');
+$check(1, controlErrorLogNotifier::exitCode(['mail_error' => '0']), 'string zero mail error produces non-zero exit code');
+$check(0, controlErrorLogNotifier::exitCode([]), 'missing mail_error produces zero exit code');
+
+$adapter = new celModxMailAdapter(function () { return null; });
+$adapter->reset();
+$check(true, method_exists($adapter, 'reset'), 'mail adapter exposes reset()');
 
 list($notifier, $cache, $mail) = $make('old', 'changed', 20, false, '');
 $result = $notifier->run();
