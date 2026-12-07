@@ -7,7 +7,7 @@ include_once dirname(__DIR__) . '/controlerrorlog.php';
 class controlErrorLogGetProcessor extends controlErrorLogProcessor
 {
     /** Bumped when the parsed message shape changes. */
-    const MESSAGE_VERSION = 1;
+    const MESSAGE_VERSION = 2;
 
     /** @var string $file */
     protected $file;
@@ -366,21 +366,34 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
 
     private function parseLogMessage($logMessage)
     {
-        if (preg_match('/^\(([A-Z]+)\)\s*(.*)/s', $logMessage->_content, $match)) {
+        // xPDO writes (LEVEL[ in DEF][ @ FILE][ : LINE]) MESSAGE, where each
+        // component is optional and the message may be empty. Strip the line
+        // ending first so an empty message stays empty.
+        $content = rtrim($logMessage->_content, "\r\n");
+        if (preg_match('/^\(([A-Z]+)(?: in (.+?))?(?: @ (.+?))?(?: : (\d+))?\)(?:\s(.*))?$/s', $content, $match)) {
             $logMessage->type = $match[1];
-            $logMessage->message = $match[2];
-        } elseif (preg_match('/\(([A-Z]+) (in (.+) )?@ (.*) : (\d+)\)\s+(.+)/s', $logMessage->_content, $match)) {
-            $logMessage->type = $match[1];
-            $logMessage->def = $match[3];
-            $logMessage->file = $match[4];
-            $logMessage->line = $match[5];
-            $logMessage->message = $match[6];
-            if (!empty($match[3])) {
+            $logMessage->def = isset($match[2]) ? $match[2] : '';
+            $logMessage->file = isset($match[3]) ? $match[3] : '';
+            $logMessage->line = isset($match[4]) ? $match[4] : '';
+            $logMessage->message = isset($match[5]) ? $match[5] : '';
+            // Lazy def can stop too early when def itself contains " @ ".
+            if ($logMessage->def !== '' && strpos($logMessage->file, ' @ ') !== false) {
+                $pos = strrpos($logMessage->file, ' @ ');
+                $logMessage->def .= ' @ ' . substr($logMessage->file, 0, $pos);
+                $logMessage->file = substr($logMessage->file, $pos + 3);
+            }
+            if ($logMessage->def !== '') {
                 $this->defExists = true;
             }
+        } elseif (preg_match('/^\(([A-Z]+)\)\s?(.*)$/s', $content, $match)) {
+            $logMessage->type = $match[1];
+            $logMessage->def = '';
+            $logMessage->file = '';
+            $logMessage->line = '';
+            $logMessage->message = $match[2];
         } else {
             $logMessage->type = '';
-            $logMessage->message = $logMessage->_content;
+            $logMessage->message = $content;
         }
         unset($logMessage->_content);
     }

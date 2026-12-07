@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- [#62] The log message parser keeps type/file/line when the message text is empty and no longer swallows ` : N)` inside the message into the file path; the parsed message version is bumped to invalidate cached renders.
 - [#58] An unreadable error log file returns a failure with a clear message instead of a TypeError on PHP 8.
 - [#64] The empty log table is rendered from the manager lexicon instead of hardcoded Russian headers, and the Dutch lexicon no longer contains English strings.
 
