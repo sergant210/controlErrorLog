@@ -167,6 +167,7 @@ $versionModx = new modX($versionConfig, null, $versionCache);
 $versionProcessor = new celMessagesTestGetProcessor($versionModx);
 $versionProcessor->signatureFor($log); // sets file
 $inputsMethod = new ReflectionMethod(controlErrorLogGetProcessor::class, 'getRenderInputs');
+$inputsMethod->setAccessible(true);
 $inputs = $inputsMethod->invoke($versionProcessor);
 $check(true, isset($inputs['message_version']), 'render inputs contain the message version');
 $oldInputs = $inputs;
