@@ -857,24 +857,47 @@ $symlink = $aliasTmp . '/alias.log';
 if (@symlink($aliasMain, $symlink)) {
     $symlinkResponse = (new controlErrorLogClearProcessor($aliasModx, ['file' => 'alias.log']))->process();
     $check(true, file_exists($aliasMain), 'symlink alias does not delete the main log');
-    $check('', file_get_contents($aliasMain), 'symlink alias clears the main log');
-    $check(false, $symlinkResponse['object']['isDeleted'], 'symlink alias is reported as cleared');
-    $check(true, file_exists($symlink), 'symlink itself is not removed');
+    $check("boom\n", file_get_contents($aliasMain), 'symlink alias does not truncate the main log');
+    $check(true, $symlinkResponse['object']['isDeleted'], 'symlink alias is removed as a distinct entry');
+    $check(false, file_exists($symlink), 'symlink itself is removed');
     @unlink($symlink);
 } else {
+    echo "skip - symlink not supported\n";
     $check(true, true, 'symlink alias does not delete the main log');
-    $check(true, true, 'symlink alias clears the main log');
-    $check(true, true, 'symlink alias is reported as cleared');
-    $check(true, true, 'symlink itself is not removed');
+    $check(true, true, 'symlink alias does not truncate the main log');
+    $check(true, true, 'symlink alias is removed as a distinct entry');
+    $check(true, true, 'symlink itself is removed');
 }
 
-if (DIRECTORY_SEPARATOR === '\\' || PHP_OS === 'Darwin') {
+$hardlink = $aliasTmp . '/hardlink.log';
+if (@link($aliasMain, $hardlink)) {
+    $hardlinkResponse = (new controlErrorLogClearProcessor($aliasModx, ['file' => 'hardlink.log']))->process();
+    $check(true, file_exists($aliasMain), 'hardlink alias does not delete the main log');
+    $check("boom\n", file_get_contents($aliasMain), 'hardlink alias does not truncate the main log');
+    $check(true, $hardlinkResponse['object']['isDeleted'], 'hardlink alias is removed as a distinct entry');
+    $check(false, file_exists($hardlink), 'hardlink itself is removed');
+    @unlink($hardlink);
+} else {
+    echo "skip - hardlink not supported\n";
+    $check(true, true, 'hardlink alias does not delete the main log');
+    $check(true, true, 'hardlink alias does not truncate the main log');
+    $check(true, true, 'hardlink alias is removed as a distinct entry');
+    $check(true, true, 'hardlink itself is removed');
+}
+
+$probe = $aliasTmp . '/CaseProbe.log';
+file_put_contents($probe, '');
+$isCaseInsensitiveFs = file_exists($aliasTmp . '/caseprobe.log');
+@unlink($probe);
+
+if ($isCaseInsensitiveFs) {
     file_put_contents($aliasMain, "boom\n");
     $caseResponse = (new controlErrorLogClearProcessor($aliasModx, ['file' => 'ERROR.LOG']))->process();
     $check(true, file_exists($aliasMain), 'case alias does not delete the main log');
     $check('', file_get_contents($aliasMain), 'case alias clears the main log');
     $check(false, $caseResponse['object']['isDeleted'], 'case alias is reported as cleared');
 } else {
+    echo "skip - filesystem is case-sensitive\n";
     $check(true, true, 'case alias does not delete the main log');
     $check(true, true, 'case alias clears the main log');
     $check(true, true, 'case alias is reported as cleared');
