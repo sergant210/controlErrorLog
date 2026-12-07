@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- [#77] Cron notifier no longer emits warnings or caches a false hash when the error log exists but cannot be read; the previous hash is preserved for the next run.
 - [#60] `web/clear` now propagates nested processor failures instead of returning a modified success-shaped response; `web/get` also guards against missing response fields.
 - [#61] `control_frontend` fallback in the plugin now matches the transport default (`false`), so the frontend panel stays opt-in when the setting is missing.
 - [#67] Cron no longer saves the log hash after a failed mail send, so the next run retries the notification; the cron script exits with code 1 on mail errors.

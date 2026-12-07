@@ -13,6 +13,9 @@ try {
 
 $notifier = controlErrorLogNotifier::fromModx($modx, celGetLogFile($modx));
 $result = $notifier->run();
+if (!empty($result['read_error'])) {
+    print('Could not read the error log: ' . $result['read_error'] . "\n");
+}
 if ($result['mail_error'] !== '') {
     print('An error occurred while trying to send the email: ' . $result['mail_error'] . "\n");
 }
