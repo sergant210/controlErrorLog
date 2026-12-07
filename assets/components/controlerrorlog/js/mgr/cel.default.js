@@ -298,7 +298,8 @@ Ext.extend(ControlErrorLog, Ext.Component, {
 						listeners: {
 							"success": {
 								fn: function (r) {
-									controlErrorLog.config = r.object;
+									if (!r || !r.object) return;
+									Object.assign(controlErrorLog.config, r.object);
 									//Ext.getCmp("window-errorlog-content").setValue(r.object.log);
 									Ext.getCmp("errorlog-copy-btn").disable();
 									if (controlErrorLog.config.empty) {
@@ -340,6 +341,7 @@ Ext.extend(ControlErrorLog, Ext.Component, {
 										Ext.getCmp("errorlog-last-lines-content").hide();
 									}
 									delete(controlErrorLog.config.log);
+									delete(controlErrorLog.config.messages);
 								}
 							}
 						}
