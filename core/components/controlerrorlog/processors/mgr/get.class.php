@@ -7,7 +7,7 @@ include_once dirname(__DIR__) . '/controlerrorlog.php';
 class controlErrorLogGetProcessor extends controlErrorLogProcessor
 {
     /** Bumped when the parsed message shape changes. */
-    const MESSAGE_VERSION = 1;
+    const MESSAGE_VERSION = 2;
 
     /** @var string $file */
     protected $file;
@@ -366,18 +366,20 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
 
     private function parseLogMessage($logMessage)
     {
-        if (preg_match('/^\(([A-Z]+)\)\s*(.*)/s', $logMessage->_content, $match)) {
+        // MODX writes (TYPE [in DEF] @ FILE : LINE) MESSAGE. Anchor the pattern
+        // and keep FILE non-greedy so " : N)" inside the message is not swallowed.
+        if (preg_match('/^\(([A-Z]+)(?: in (.+?))? @ (.+?) : (\d+)\)(?:\s(.*))?$/s', $logMessage->_content, $match)) {
             $logMessage->type = $match[1];
-            $logMessage->message = $match[2];
-        } elseif (preg_match('/\(([A-Z]+) (in (.+) )?@ (.*) : (\d+)\)\s+(.+)/s', $logMessage->_content, $match)) {
-            $logMessage->type = $match[1];
-            $logMessage->def = $match[3];
-            $logMessage->file = $match[4];
-            $logMessage->line = $match[5];
-            $logMessage->message = $match[6];
-            if (!empty($match[3])) {
+            $logMessage->def = isset($match[2]) ? $match[2] : '';
+            $logMessage->file = $match[3];
+            $logMessage->line = $match[4];
+            $logMessage->message = isset($match[5]) ? $match[5] : '';
+            if ($logMessage->def !== '') {
                 $this->defExists = true;
             }
+        } elseif (preg_match('/^\(([A-Z]+)\)\s?(.*)$/s', $logMessage->_content, $match)) {
+            $logMessage->type = $match[1];
+            $logMessage->message = $match[2];
         } else {
             $logMessage->type = '';
             $logMessage->message = $logMessage->_content;
