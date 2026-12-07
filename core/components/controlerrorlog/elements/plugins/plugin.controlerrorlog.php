@@ -36,7 +36,7 @@ switch ($modx->event->name) {
         break;
     case 'OnBeforeRegisterClientScripts':
         $isAuth = $modx->user->isAuthenticated('mgr') && $modx->user->isAuthenticated($modx->context->key);
-        if ($isAuth && $modx->getOption('controlerrorlog.control_frontend', null, true) && $celPolicy->canView($modx)) {
+        if ($isAuth && $modx->getOption('controlerrorlog.control_frontend', null, false) && $celPolicy->canView($modx)) {
             $modx->lexicon->load('controlerrorlog:default');
             $modx->regClientHTMLBlock($modx->getChunk('errorLogPanel.tpl'));
 

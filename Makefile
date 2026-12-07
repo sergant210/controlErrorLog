@@ -1,9 +1,9 @@
-.PHONY: test php-lint php-test php-token-test php-api-test php-download-test php-messages-test php-lexicon-test php-cache-test php-notifier-test php-bootstrap-test js-check js-test diff-check
+.PHONY: test php-lint php-test php-token-test php-api-test php-download-test php-messages-test php-lexicon-test php-cache-test php-notifier-test php-bootstrap-test php-settings-test js-check js-test diff-check
 
 PHP_FILES := $(shell git ls-files '*.php')
 JS_FILES := $(shell git ls-files '*.js')
 
-test: php-lint php-test php-token-test php-api-test php-download-test php-messages-test php-lexicon-test php-cache-test php-notifier-test php-bootstrap-test js-check js-test diff-check
+test: php-lint php-test php-token-test php-api-test php-download-test php-messages-test php-lexicon-test php-cache-test php-notifier-test php-bootstrap-test php-settings-test js-check js-test diff-check
 
 php-lint:
 	@php -v | head -1
@@ -36,6 +36,9 @@ php-notifier-test:
 
 php-bootstrap-test:
 	php tests/bootstrap-test.php
+
+php-settings-test:
+	php tests/settings-test.php
 
 js-check:
 	@for f in $(JS_FILES); do node --check "$$f" || exit 1; done

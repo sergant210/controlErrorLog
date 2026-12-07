@@ -120,6 +120,8 @@ class celHarnessModx
             'assets_path' => dirname(__DIR__) . '/assets/',
             'assets_url' => '/assets/',
             'core_path' => dirname(__DIR__) . '/core/',
+            'controlerrorlog.enable' => true,
+            'controlerrorlog.control_frontend' => true,
         ];
         if (array_key_exists($key, $optionsMap)) {
             return $optionsMap[$key];
