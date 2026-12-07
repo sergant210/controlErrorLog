@@ -14,6 +14,7 @@ make test
 - `tests/api-test.php` — реальные ответы `api.php` (403 JSON, отсутствие TypeError) в изолированных процессах (#40), включая отказ `web/download` и поток успешного скачивания (#44);
 - `tests/download-test.php` — контракт процессора `mgr/download` (ответ без `die()` и реальных заголовков), токен-проверка `web/download`, responder с инъективными emitters и матрица прав «основной лог / копия» (#44);
 - `tests/messages-test.php` — opt-in `includeMessages`: один парсинг, кэш и legacy-кэш, config-only, raw mode, большие логи и отсутствие поля в `web/get` (#30);
+- `tests/lexicon-test.php` — полнота лексиконов en/ru/nl и отсутствие английских остатков в nl (#64);
 - `tests/cache-test.php` — попадание в кэш рендера и инвалидация по файлу лога, шаблону, дате, языку и формату вывода (#41);
 - `tests/notifier-test.php` — сценарии cron-уведомлений (первый запуск, изменение, очистка, отказ отправки) с инъецируемыми cache/mail/filesystem/clock (#43);
 - `tests/bootstrap-test.php` — поиск `config.core.php` при глубоком layout для всех трёх точек входа (#43);

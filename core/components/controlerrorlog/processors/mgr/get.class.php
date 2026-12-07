@@ -419,15 +419,19 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
 
     protected function getEmptyTpl()
     {
+        $lexicon = array_map(function ($value) {
+            return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+        }, $this->getLexiconStrings());
+
         return '<table class="error-log-table">
     <thead>
     <tr>
         <th><i class="celicon celicon-minus-square toggle" id="toggle-total" onclick="controlErrorLog.toggleAll(this)"></i></th>
-        <th class="date">Дата</th>
-        <th class="time">Время</th>
-        <th class="type">Тип</th>
-        <th>Файл</th>
-        <th>Строка</th>
+        <th class="date">' . $lexicon['date'] . '</th>
+        <th class="time">' . $lexicon['time'] . '</th>
+        <th class="type">' . $lexicon['type'] . '</th>
+        <th>' . $lexicon['file'] . '</th>
+        <th>' . $lexicon['line'] . '</th>
     </tr>
     </thead>
     <tbody>

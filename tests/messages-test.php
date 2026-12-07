@@ -82,6 +82,9 @@ $defaultProcessor = new celMessagesTestGetProcessor(new modX($config));
 $default = $defaultProcessor->process();
 $check(false, array_key_exists('messages', $default['object']), 'structured messages are opt-in');
 $check(1, $defaultProcessor->readCalls, 'default request parses the log once');
+$check(true, strpos($default['object']['tpl'], 'en:errorlog_date') !== false, 'empty template uses the lexicon for the date header');
+$check(true, strpos($default['object']['tpl'], 'en:errorlog_line') !== false, 'empty template uses the lexicon for the line header');
+$check(false, strpos($default['object']['tpl'], 'Дата') !== false, 'empty template has no hardcoded Russian headers');
 
 // An explicit request returns the same parsed objects used for rendering.
 $processor = new celMessagesTestGetProcessor(new modX($config), ['includeMessages' => true]);
