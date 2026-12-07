@@ -25,8 +25,27 @@ class controlErrorLogClearProcessor extends controlErrorLogProcessor
         $isDeleted = false;
 
         if (file_exists($file)) {
-            if ($this->modx->getOption('controlerrorlog.allow_copy_deletion', null, true)
-                && $file !== celGetLocation($this->modx)->mainPath()) {
+            $location = celGetLocation($this->modx);
+            $isMain = $location->isMainPath($file);
+            $allowDeletion = $this->modx->getOption('controlerrorlog.allow_copy_deletion', null, true);
+
+            if ($allowDeletion && $isMain) {
+                $mainPath = $location->mainPath();
+                $isSymlink = @is_link($file);
+                $isHardlink = false;
+                if (!$isSymlink) {
+                    $stat = @stat($file);
+                    $isHardlink = $stat !== false && isset($stat['nlink']) && $stat['nlink'] > 1
+                        && $this->isDifferentLogEntry($file, $mainPath);
+                }
+                if ($isSymlink || $isHardlink) {
+                    // A distinct alias entry that resolves to the main log: remove
+                    // only that entry, never truncate the main log content.
+                    $isMain = false;
+                }
+            }
+
+            if ($allowDeletion && !$isMain) {
                 $success = unlink($file);
                 $isDeleted = true;
             } else {
@@ -49,6 +68,28 @@ class controlErrorLogClearProcessor extends controlErrorLogProcessor
             'size' => '0Kb',
         ];
         return $this->success('', $response);
+    }
+
+    /**
+     * True when paths refer to different directory entries (not just a case variant).
+     *
+     * @param string $file
+     * @param string $mainPath
+     * @return bool
+     */
+    protected function isDifferentLogEntry($file, $mainPath)
+    {
+        $left = str_replace('\\', '/', (string)$file);
+        $right = str_replace('\\', '/', (string)$mainPath);
+        if ($left === $right) {
+            return false;
+        }
+        $caseInsensitive = (DIRECTORY_SEPARATOR === '\\' || PHP_OS === 'Darwin');
+        if ($caseInsensitive) {
+            return strtolower($left) !== strtolower($right);
+        }
+
+        return true;
     }
 }
 

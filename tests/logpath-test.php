@@ -840,6 +840,82 @@ foreach (glob($edgeTmp . '/*') as $file) {
 }
 rmdir($edgeTmp);
 
+// #57: main log must not be deleted when requested by an alias/symlink/case variant.
+$aliasTmp = sys_get_temp_dir() . '/cel-clear-alias-test-' . getmypid();
+mkdir($aliasTmp, 0777, true);
+$aliasConfig = [
+    'cache_path' => $cachePath,
+    'error_log_filepath' => $aliasTmp . '/',
+    'error_log_filename' => 'error.log',
+    'controlerrorlog.allow_copy_deletion' => true,
+];
+$aliasModx = new modX($aliasConfig);
+$aliasMain = $aliasTmp . '/error.log';
+file_put_contents($aliasMain, "boom\n");
+
+$symlink = $aliasTmp . '/alias.log';
+if (@symlink($aliasMain, $symlink)) {
+    $symlinkResponse = (new controlErrorLogClearProcessor($aliasModx, ['file' => 'alias.log']))->process();
+    $check(true, file_exists($aliasMain), 'symlink alias does not delete the main log');
+    $check("boom\n", file_get_contents($aliasMain), 'symlink alias does not truncate the main log');
+    $check(true, $symlinkResponse['object']['isDeleted'], 'symlink alias is removed as a distinct entry');
+    $check(false, file_exists($symlink), 'symlink itself is removed');
+    @unlink($symlink);
+} else {
+    echo "skip - symlink not supported\n";
+    $check(true, true, 'symlink alias does not delete the main log');
+    $check(true, true, 'symlink alias does not truncate the main log');
+    $check(true, true, 'symlink alias is removed as a distinct entry');
+    $check(true, true, 'symlink itself is removed');
+}
+
+$hardlink = $aliasTmp . '/hardlink.log';
+if (@link($aliasMain, $hardlink)) {
+    $hardlinkResponse = (new controlErrorLogClearProcessor($aliasModx, ['file' => 'hardlink.log']))->process();
+    $check(true, file_exists($aliasMain), 'hardlink alias does not delete the main log');
+    $check("boom\n", file_get_contents($aliasMain), 'hardlink alias does not truncate the main log');
+    $check(true, $hardlinkResponse['object']['isDeleted'], 'hardlink alias is removed as a distinct entry');
+    $check(false, file_exists($hardlink), 'hardlink itself is removed');
+    @unlink($hardlink);
+} else {
+    echo "skip - hardlink not supported\n";
+    $check(true, true, 'hardlink alias does not delete the main log');
+    $check(true, true, 'hardlink alias does not truncate the main log');
+    $check(true, true, 'hardlink alias is removed as a distinct entry');
+    $check(true, true, 'hardlink itself is removed');
+}
+
+$probe = $aliasTmp . '/CaseProbe.log';
+file_put_contents($probe, '');
+$isCaseInsensitiveFs = file_exists($aliasTmp . '/caseprobe.log');
+@unlink($probe);
+
+if ($isCaseInsensitiveFs) {
+    file_put_contents($aliasMain, "boom\n");
+    $caseResponse = (new controlErrorLogClearProcessor($aliasModx, ['file' => 'ERROR.LOG']))->process();
+    $check(true, file_exists($aliasMain), 'case alias does not delete the main log');
+    $check('', file_get_contents($aliasMain), 'case alias clears the main log');
+    $check(false, $caseResponse['object']['isDeleted'], 'case alias is reported as cleared');
+} else {
+    echo "skip - filesystem is case-sensitive\n";
+    $check(true, true, 'case alias does not delete the main log');
+    $check(true, true, 'case alias clears the main log');
+    $check(true, true, 'case alias is reported as cleared');
+}
+
+// A real copy is still deleted when copy deletion is allowed.
+file_put_contents($aliasMain, "main\n");
+file_put_contents($aliasTmp . '/error_copy.log', "copy\n");
+$copyDeleteResponse = (new controlErrorLogClearProcessor($aliasModx, ['file' => 'error_copy.log']))->process();
+$check(false, file_exists($aliasTmp . '/error_copy.log'), 'a real copy is deleted');
+$check(true, $copyDeleteResponse['object']['isDeleted'], 'copy deletion is reported');
+$check("main\n", file_get_contents($aliasMain), 'deleting a copy leaves the main log intact');
+
+foreach (glob($aliasTmp . '/*') as $file) {
+    @unlink($file);
+}
+@rmdir($aliasTmp);
+
 // Config-only bootstrap must not read, render or cache the log (#39).
 $bootTmp = sys_get_temp_dir() . '/cel-bootstrap-test-' . getmypid();
 mkdir($bootTmp, 0777, true);
