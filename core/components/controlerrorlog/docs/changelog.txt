@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.1-pl] - 2026-12-07
+
 ### Fixed
 - [#77] Cron notifier no longer emits warnings or caches a false hash when the error log exists but cannot be read; the previous hash is preserved for the next run.
 - [#60] `web/clear` now propagates nested processor failures instead of returning a modified success-shaped response; `web/get` also guards against missing response fields.
