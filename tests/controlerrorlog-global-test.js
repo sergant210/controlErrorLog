@@ -543,8 +543,80 @@ doubleLoadCase('web', webScript);
 copyPromptCase('ok', 'Weekly review', 'copy prompt: OK');
 copyPromptCase('cancel', 'ignored', 'copy prompt: Cancel');
 copyPromptCase('ok', '', 'copy prompt: empty name');
+function downloadAfterRefreshCase(label) {
+    const context = createContext();
+    let error = execute(context, managerDownloadInline, 'inline.js');
+    check(!error, label + ' - inline executed' + (error ? ': ' + error.message : ''));
+    error = execute(context, managerScript, 'cel.default.js');
+    check(!error, label + ' - script executed' + (error ? ': ' + error.message : ''));
+
+    context.Ext.get = function () {
+        return {getValue: function () { return 'archive/error.log'; }};
+    };
+    context.Ext.getCmp = function (id) {
+        if (id === 'controlerrorlog-logfiles') {
+            return {getValue: function () { return 'archive/error.log'; }};
+        }
+        const stub = elementStub();
+        stub.disable = function () {};
+        stub.enable = function () {};
+        stub.setText = function () { return stub; };
+        stub.setValue = function () { return stub; };
+        stub.update = function () { return stub; };
+        stub.show = function () { return stub; };
+        stub.hide = function () { return stub; };
+        stub.templ = 'Total: ';
+        stub.body = {addClass: function () {}, removeClass: function () {}};
+        return stub;
+    };
+
+    context.controlErrorLog.showLog();
+    // Simulate the refresh that the window "show" listener triggers.
+    context.controlErrorLog.window._refresh();
+    const refreshAjax = context.__ajax;
+    check(!!refreshAjax && refreshAjax.params && refreshAjax.params.action === 'mgr/get', label + ' - refresh requested');
+    if (refreshAjax && refreshAjax.listeners && refreshAjax.listeners.success) {
+        try {
+            refreshAjax.listeners.success.fn({
+                object: {
+                    name: 'error.log',
+                    log: '',
+                    empty: false,
+                    size: '1Kb',
+                    tooLarge: false,
+                    messages_count: 1,
+                    format_output: true,
+                    last: 15,
+                    from_cache: false,
+                    tpl: '<table></table>'
+                }
+            });
+        } catch (e) {
+            // DOM side effects are not under test.
+        }
+    }
+
+    const button = context.controlErrorLog.window.tbar.find(function (item) {
+        return item.id === 'errorlog-download-btn';
+    });
+    check(!!button && typeof button.handler === 'function', label + ' - button handler exists');
+    if (!button) return;
+
+    let handlerError = null;
+    try { button.handler.call(context.controlErrorLog.window); } catch (e) { handlerError = e; }
+    check(!handlerError, label + ' - handler executed' + (handlerError ? ': ' + handlerError.message : ''));
+    check(!context.__alert, label + ' - no error alert after refresh');
+    const request = context.__download;
+    check(!!request, label + ' - request was sent');
+    if (!request) return;
+    check(request.url === '/assets/components/controlerrorlog/api.php', label + ' - posts to api.php');
+    check(request.body.indexOf('token=mgr-token') !== -1, label + ' - token survived refresh');
+    check(request.body.indexOf('action=web%2Fdownload') !== -1, label + ' - action is in the POST body');
+}
+
 downloadCase('ok', 'download handler: success');
 downloadCase('json', 'download handler: denied');
+downloadAfterRefreshCase('download after refresh');
 
 console.log(failures ? '\n' + failures + ' test(s) failed.' : '\nAll tests passed.');
 process.exit(failures ? 1 : 0);
