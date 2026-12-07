@@ -18,6 +18,7 @@ make test
 - `tests/cache-test.php` — попадание в кэш рендера и инвалидация по файлу лога, шаблону, дате, языку и формату вывода (#41);
 - `tests/notifier-test.php` — сценарии cron-уведомлений (первый запуск, изменение, очистка, отказ отправки) с инъецируемыми cache/mail/filesystem/clock (#43);
 - `tests/bootstrap-test.php` — поиск `config.core.php` при глубоком layout для всех трёх точек входа (#43);
+- `tests/settings-test.php` — согласованность дефолтов настроек в transport и fallback-значений в коде (#61);
 - `node --check` по всем JS-файлам;
 - `tests/controlerrorlog-global-test.js` — инициализация глобального `controlErrorLog` и поведение инлайн-конфигов плагина;
 - `git diff --check`.
