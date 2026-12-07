@@ -20,6 +20,7 @@ $_lang['errorlog_type'] = 'Тип';
 $_lang['errorlog_def'] = 'Описание';
 $_lang['errorlog_file'] = 'Файл';
 $_lang['errorlog_line'] = 'Строка';
+$_lang['errorlog_file_not_readable'] = 'Файл журнала ошибок недоступен для чтения.';
 
 $_lang['errorlog_web_too_large'] = '<h3>Журнал слишком большой для просмотра.</h3>';
 $_lang['errorlog_web_last_lines'] = '<h4>Последние [[+last]] строк.</h4>';

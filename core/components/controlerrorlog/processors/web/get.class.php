@@ -24,6 +24,9 @@ class controlErrorLogWebGetProcessor extends controlErrorLogProcessor
         }
         /** @var modProcessorResponse $response */
         $response = $this->modx->runProcessor('mgr/get', $properties, ['processors_path' => $path]);
+        if ($response->isError()) {
+            return $response->response;
+        }
         $object = [];
         foreach (['tooLarge', 'size', 'empty', 'log', 'messages_count'] as $key) {
             $object[$key] = $response->response['object'][$key];

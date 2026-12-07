@@ -47,7 +47,7 @@ class celMessagesTestModx extends modX
     {
         $this->processorCalls[] = ['action' => $action, 'properties' => $properties];
 
-        return new celTestProcessorResponse(['object' => [
+        return new celTestProcessorResponse(['success' => true, 'object' => [
             'tooLarge' => false,
             'size' => '1Kb',
             'empty' => false,

@@ -124,6 +124,11 @@ class celTestProcessorResponse
     {
         $this->response = $response;
     }
+
+    public function isError()
+    {
+        return empty($this->response['success']);
+    }
 }
 
 class modX
@@ -194,7 +199,7 @@ class modX
     {
         $this->processorCalls[] = ['action' => $action, 'properties' => $properties, 'options' => $options];
 
-        return new celTestProcessorResponse(['object' => [
+        return new celTestProcessorResponse(['success' => true, 'object' => [
             'tooLarge' => false,
             'size' => '0Kb',
             'empty' => true,

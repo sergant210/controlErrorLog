@@ -964,5 +964,78 @@ $check(true, $emptyResponse['object']['empty'], 'empty log is reported as empty'
 unlink($bootLog);
 rmdir($bootTmp);
 
+// An unreadable log file returns a failure instead of a TypeError on PHP 8 (#58).
+class celUnreadableExposeProcessor extends controlErrorLogGetProcessor
+{
+    public function lines($file)
+    {
+        return iterator_to_array($this->readFile($file));
+    }
+
+    public function raw($file)
+    {
+        return $this->getRawContent($file);
+    }
+
+    public function hash($file)
+    {
+        $this->file = $file;
+        $this->fileHash = null;
+
+        return $this->getFileHash();
+    }
+
+    public function last($file, $size)
+    {
+        $this->file = $file;
+        $this->size = $size;
+
+        return $this->getLastLines(5);
+    }
+}
+
+$unreadableTmp = sys_get_temp_dir() . '/cel-unreadable-test-' . getmypid();
+mkdir($unreadableTmp, 0777, true);
+$unreadable = $unreadableTmp . '/error.log';
+file_put_contents($unreadable, "line\n");
+chmod($unreadable, 0000);
+clearstatcache(true, $unreadable);
+if (DIRECTORY_SEPARATOR !== '\\' && !is_readable($unreadable)) {
+    $unreadableModx = new modX([
+        'cache_path' => $cachePath,
+        'error_log_filepath' => $unreadableTmp . '/',
+        'error_log_filename' => 'error.log',
+    ]);
+    $unreadableResponse = (new controlErrorLogGetProcessor($unreadableModx))->process();
+    $check(false, $unreadableResponse['success'], 'unreadable log returns a failure');
+    $check(true, !empty($unreadableResponse['message']), 'unreadable log failure has a message');
+    $expose = new celUnreadableExposeProcessor($unreadableModx);
+    $check([], $expose->lines($unreadable), 'readFile yields nothing for an unreadable file');
+    $check('', $expose->raw($unreadable), 'getRawContent returns empty for an unreadable file');
+    $check('', $expose->hash($unreadable), 'getFileHash returns empty for an unreadable file');
+    $check('', $expose->last($unreadable, filesize($unreadable)), 'getLastLines returns empty for an unreadable file');
+} else {
+    echo "skip - unreadable log test (root or Windows)\n";
+}
+chmod($unreadable, 0644);
+unlink($unreadable);
+rmdir($unreadableTmp);
+
+// web/get must propagate the new failure instead of indexing a missing object (#58, refs #60).
+class celFailingRunProcessorModx extends modX
+{
+    public function runProcessor($action, array $properties = [], array $options = [])
+    {
+        return new celTestProcessorResponse([
+            'success' => false,
+            'message' => 'Log file is not readable.',
+            'object' => [],
+        ]);
+    }
+}
+$webFailure = (new controlErrorLogWebGetProcessor(new celFailingRunProcessorModx()))->process();
+$check(false, $webFailure['success'], 'web/get propagates a nested processor failure');
+$check('Log file is not readable.', $webFailure['message'], 'web/get keeps the nested failure message');
+
 echo $failures ? "\n{$failures} test(s) failed.\n" : "\nAll tests passed.\n";
 exit($failures ? 1 : 0);
