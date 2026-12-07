@@ -156,7 +156,18 @@ $result = $notifier->run();
 $check(false, $result['notified'], 'failed send is not reported as notified');
 $check('SMTP down', $result['mail_error'], 'mail error is returned');
 $check(1, $mail->resets, 'failed mail service is reset');
-$check(1, $cache->calls, 'hash is cached even when mail fails');
+$check(0, $cache->calls, 'hash is not cached when mail fails');
+$check('old', $cache->get(controlErrorLogNotifier::CACHE_KEY), 'old hash is preserved after mail failure');
+
+// After a failed send, the next run must retry and notify.
+list($retryNotifier, $retryCache, $retryMail) = $make('old', 'changed', 20, false);
+$retryResult = $retryNotifier->run();
+$check(true, $retryResult['notified'], 'retry after failed send sends mail');
+$check(1, count($retryMail->sends), 'retry sends one mail');
+$check('changed', $retryCache->get(controlErrorLogNotifier::CACHE_KEY), 'retry stores the hash after success');
+
+$check(1, controlErrorLogNotifier::exitCode(['mail_error' => 'SMTP down']), 'mail error produces non-zero exit code');
+$check(0, controlErrorLogNotifier::exitCode(['mail_error' => '']), 'clean run produces zero exit code');
 
 list($notifier, $cache, $mail) = $make('old', 'changed', 20, false, '');
 $result = $notifier->run();

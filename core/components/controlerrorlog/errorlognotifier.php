@@ -46,6 +46,15 @@ class controlErrorLogNotifier
     }
 
     /**
+     * @param array $result
+     * @return int
+     */
+    public static function exitCode(array $result)
+    {
+        return !empty($result['mail_error']) ? 1 : 0;
+    }
+
+    /**
      * @param modX $modx
      * @param string $file
      * @return self
@@ -106,15 +115,17 @@ class controlErrorLogNotifier
         $result['old_hash'] = $old;
         $result['new_hash'] = $hash;
 
+        $sentOrNotNeeded = true;
         if (self::shouldNotify($old, $hash, $size)) {
             if ($this->mail->send($this->message)) {
                 $result['notified'] = true;
             } else {
                 $result['mail_error'] = $this->mail->error();
+                $sentOrNotNeeded = false;
             }
             $this->mail->reset();
         }
-        if ($old !== $hash) {
+        if ($old !== $hash && $sentOrNotNeeded) {
             $this->cache->set(self::CACHE_KEY, $hash, 0);
         }
 
