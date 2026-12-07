@@ -256,10 +256,87 @@ $changedAgainResult = (new controlErrorLogNotifier([
 $check(true, $changedAgainResult['notified'], 'log changed again after failed send still notifies');
 $check('changed-again', $changedAgainCache->get(controlErrorLogNotifier::CACHE_KEY), 'new hash is cached after retry on changed log');
 
+// Failed hash read must not poison the cached hash or notify.
+$unreadableHashCache = new celTestNotifierCache('known-good');
+$unreadableHashMail = new celTestNotifierMail();
+$unreadableHashResult = (new controlErrorLogNotifier([
+    'cache' => $unreadableHashCache,
+    'mail' => $unreadableHashMail,
+    'filesystem' => new celTestNotifierFilesystem(true, false, 20),
+    'clock' => function () { return 1700000000; },
+], [
+    'file' => '/tmp/error.log',
+    'email' => 'admin@example.com',
+    'message' => new celNotificationMessage('Error log', 'Site errors', 'sender@example.com', 'Example', 'admin@example.com', 'sender@example.com'),
+]))->run();
+$check(false, $unreadableHashResult['notified'], 'failed hash read does not notify');
+$check('', $unreadableHashResult['mail_error'], 'failed hash read is not a mail error');
+$check(true, isset($unreadableHashResult['read_error']) && $unreadableHashResult['read_error'] !== '', 'failed hash read reports a read error');
+$check(0, count($unreadableHashMail->sends), 'failed hash read sends no mail');
+$check(0, $unreadableHashCache->calls, 'failed hash read does not cache hash');
+$check('known-good', $unreadableHashCache->get(controlErrorLogNotifier::CACHE_KEY), 'failed hash read preserves old hash');
+
+$unreadableSizeCache = new celTestNotifierCache('known-good');
+$unreadableSizeResult = (new controlErrorLogNotifier([
+    'cache' => $unreadableSizeCache,
+    'mail' => new celTestNotifierMail(),
+    'filesystem' => new celTestNotifierFilesystem(true, 'changed', false),
+    'clock' => function () { return 1700000000; },
+], [
+    'file' => '/tmp/error.log',
+    'email' => 'admin@example.com',
+    'message' => new celNotificationMessage('Error log', 'Site errors', 'sender@example.com', 'Example', 'admin@example.com', 'sender@example.com'),
+]))->run();
+$check(false, $unreadableSizeResult['notified'], 'failed size read does not notify');
+$check(0, $unreadableSizeCache->calls, 'failed size read does not cache hash');
+$check('known-good', $unreadableSizeCache->get(controlErrorLogNotifier::CACHE_KEY), 'failed size read preserves old hash');
+
+$unreadableNoOldCache = new celTestNotifierCache();
+$unreadableNoOldResult = (new controlErrorLogNotifier([
+    'cache' => $unreadableNoOldCache,
+    'mail' => new celTestNotifierMail(),
+    'filesystem' => new celTestNotifierFilesystem(true, false, 10),
+    'clock' => function () { return 1700000000; },
+], [
+    'file' => '/tmp/error.log',
+    'email' => 'admin@example.com',
+    'message' => new celNotificationMessage('Error log', 'Site errors', 'sender@example.com', 'Example', 'admin@example.com', 'sender@example.com'),
+]))->run();
+$check(false, $unreadableNoOldResult['notified'], 'failed hash read with no old hash does not notify');
+$check(0, $unreadableNoOldCache->calls, 'failed hash read with no old hash does not cache false');
+
+// Native filesystem should not emit warnings for an unreadable existing file.
+$native = new celNativeFilesystem();
+$unreadableTmp = sys_get_temp_dir() . '/cel-notifier-unreadable-' . getmypid();
+@mkdir($unreadableTmp, 0777, true);
+$unreadableFile = $unreadableTmp . '/error.log';
+file_put_contents($unreadableFile, "line\n");
+@chmod($unreadableFile, 0000);
+clearstatcache(true, $unreadableFile);
+if (DIRECTORY_SEPARATOR !== '\\' && is_file($unreadableFile) && !is_readable($unreadableFile)) {
+    $warnings = [];
+    set_error_handler(function ($errno, $errstr) use (&$warnings) {
+        $warnings[] = $errno . ':' . $errstr;
+        return true;
+    });
+    $hash = $native->hash($unreadableFile);
+    $size = $native->size($unreadableFile);
+    restore_error_handler();
+    $check(false, $hash, 'native hash returns false for an unreadable file');
+    $check(true, $size === false || is_int($size), 'native size returns false or an int for an unreadable file');
+    $check([], $warnings, 'native hash/size emit no warnings for an unreadable file');
+} else {
+    echo "ok - native unreadable file checks skipped\n";
+}
+@chmod($unreadableFile, 0644);
+@unlink($unreadableFile);
+@rmdir($unreadableTmp);
+
 $check(1, controlErrorLogNotifier::exitCode(['mail_error' => 'SMTP down']), 'mail error produces non-zero exit code');
 $check(0, controlErrorLogNotifier::exitCode(['mail_error' => '']), 'clean run produces zero exit code');
 $check(1, controlErrorLogNotifier::exitCode(['mail_error' => '0']), 'string zero mail error produces non-zero exit code');
 $check(0, controlErrorLogNotifier::exitCode([]), 'missing mail_error produces zero exit code');
+$check(0, controlErrorLogNotifier::exitCode(['mail_error' => '', 'read_error' => 'Log file could not be read.']), 'read error alone does not produce non-zero exit code');
 
 $adapter = new celModxMailAdapter(function () { return null; });
 $adapter->reset();

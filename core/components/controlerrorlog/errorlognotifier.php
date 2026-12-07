@@ -99,6 +99,7 @@ class controlErrorLogNotifier
         $result = [
             'notified' => false,
             'mail_error' => '',
+            'read_error' => '',
             'checked_at' => call_user_func($this->clock),
             'old_hash' => null,
             'new_hash' => null,
@@ -114,6 +115,18 @@ class controlErrorLogNotifier
         $old = $this->cache->get(self::CACHE_KEY);
         $result['old_hash'] = $old;
         $result['new_hash'] = $hash;
+        if ($hash === false || $size === false) {
+            // File disappeared between exists() and read: same as missing log.
+            if (!$this->filesystem->exists($this->file)) {
+                $result['old_hash'] = null;
+                $result['new_hash'] = null;
+
+                return $result;
+            }
+            $result['read_error'] = 'Log file could not be read.';
+
+            return $result;
+        }
 
         $sentOrNotNeeded = true;
         if (self::shouldNotify($old, $hash, $size)) {
@@ -218,11 +231,35 @@ class celNativeFilesystem
 
     public function hash($path)
     {
-        return md5_file($path);
+        if ($path === '' || !is_file($path)) {
+            return false;
+        }
+        set_error_handler(static function () {
+            return true;
+        });
+        try {
+            $hash = md5_file($path);
+        } finally {
+            restore_error_handler();
+        }
+
+        return $hash === false ? false : $hash;
     }
 
     public function size($path)
     {
-        return filesize($path);
+        if ($path === '' || !is_file($path)) {
+            return false;
+        }
+        set_error_handler(static function () {
+            return true;
+        });
+        try {
+            $size = filesize($path);
+        } finally {
+            restore_error_handler();
+        }
+
+        return $size === false ? false : $size;
     }
 }
