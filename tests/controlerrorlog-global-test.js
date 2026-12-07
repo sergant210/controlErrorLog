@@ -575,6 +575,7 @@ function downloadAfterRefreshCase(label) {
     context.controlErrorLog.window._refresh();
     const refreshAjax = context.__ajax;
     check(!!refreshAjax && refreshAjax.params && refreshAjax.params.action === 'mgr/get', label + ' - refresh requested');
+    let refreshError = null;
     if (refreshAjax && refreshAjax.listeners && refreshAjax.listeners.success) {
         try {
             refreshAjax.listeners.success.fn({
@@ -592,9 +593,14 @@ function downloadAfterRefreshCase(label) {
                 }
             });
         } catch (e) {
-            // DOM side effects are not under test.
+            refreshError = e;
         }
     }
+    check(!refreshError, label + ' - refresh handler executed' + (refreshError ? ': ' + refreshError.message : ''));
+    check(context.controlErrorLog.config.messages_count === 1, label + ' - refreshed fields applied');
+    check(context.controlErrorLog.config.api_url === '/assets/components/controlerrorlog/api.php', label + ' - api_url survived refresh');
+    check(context.controlErrorLog.config.token === 'mgr-token', label + ' - token survived refresh');
+    check(context.controlErrorLog.config.connector_url === '/assets/components/controlerrorlog/connector.php', label + ' - connector_url survived refresh');
 
     const button = context.controlErrorLog.window.tbar.find(function (item) {
         return item.id === 'errorlog-download-btn';
