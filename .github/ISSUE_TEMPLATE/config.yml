@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: controlErrorLog documentation
+    url: https://github.com/sergant210/controlErrorLog#readme
+    about: "README: features, settings, permissions, cron and entry points"
+  - name: MODX 3 adaptation plan
+    url: https://github.com/sergant210/controlErrorLog/issues/65
+    about: MODX 3 compatibility, CI matrix and branch strategy
