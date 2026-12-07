@@ -125,31 +125,59 @@ file_put_contents($shapesLog, implode("\n", [
     '[2026-12-04 10:00:00] (WARN) Something happened',
     '[2026-12-04 10:01:00] (ERROR @ /site/file.php : 12) boom',
     '[2026-12-04 10:02:00] (ERROR in modTemplate::getChunk @ /site/modtemplate.class.php : 45) Chunk not found',
-    '[2026-12-04 10:03:00] (ERROR @ /x.php : 1)',
+    '[2026-12-04 10:03:00] (ERROR @ /x.php : 1) ',
     '[2026-12-04 10:04:00] (ERROR @ /x.php : 1) Failed at /y.php : 2) retry',
+    '[2026-12-04 10:05:00] (ERROR in modTemplate::getChunk) Chunk not found',
+    '[2026-12-04 10:06:00] (ERROR @ /x.php) no line',
+    '[2026-12-04 10:07:00] (ERROR : 7) no file',
 ]) . "\n");
 clearstatcache(true, $shapesLog);
 $shapesConfig = array_merge($config, ['error_log_filename' => 'shapes.log']);
 $shapes = new celMessagesTestGetProcessor(new modX($shapesConfig), ['includeMessages' => true]);
 $shapesMessages = $shapes->process()['object']['messages'];
-$check(5, count($shapesMessages), 'all log line shapes are parsed');
-$check('Something happened', trim($shapesMessages[0]->message), '(WARN) message has no leftover bracket');
-$check('ERROR', $shapesMessages[1]->type, '(ERROR @ file : line) keeps its type');
+$check(8, count($shapesMessages), 'all log line shapes are parsed');
+$check('Something happened', $shapesMessages[0]->message, '(WARN) message has no leftover bracket');
 $check('/site/file.php', $shapesMessages[1]->file, '(ERROR @ file : line) keeps its file');
 $check('12', $shapesMessages[1]->line, '(ERROR @ file : line) keeps its line');
-$check('boom', trim($shapesMessages[1]->message), '(ERROR @ file : line) keeps its message');
+$check('boom', $shapesMessages[1]->message, '(ERROR @ file : line) keeps its message');
 $check('modTemplate::getChunk', $shapesMessages[2]->def, '(ERROR in def @ file : line) keeps its def');
 $check('/site/modtemplate.class.php', $shapesMessages[2]->file, '(ERROR in def @ file : line) keeps its file');
 $check('45', $shapesMessages[2]->line, '(ERROR in def @ file : line) keeps its line');
-$check('Chunk not found', trim($shapesMessages[2]->message), '(ERROR in def @ file : line) keeps its message');
-$check('ERROR', $shapesMessages[3]->type, 'message without text keeps its type');
-$check('/x.php', $shapesMessages[3]->file, 'message without text keeps its file');
-$check('1', $shapesMessages[3]->line, 'message without text keeps its line');
-$check('', $shapesMessages[3]->message, 'message without text is empty');
+$check('Chunk not found', $shapesMessages[2]->message, '(ERROR in def @ file : line) keeps its message');
+$check('ERROR', $shapesMessages[3]->type, 'empty xPDO message keeps its type');
+$check('/x.php', $shapesMessages[3]->file, 'empty xPDO message keeps its file');
+$check('1', $shapesMessages[3]->line, 'empty xPDO message keeps its line');
+$check('', $shapesMessages[3]->message, 'empty xPDO message stays empty');
 $check('/x.php', $shapesMessages[4]->file, 'nested " : N)" does not corrupt the file');
 $check('1', $shapesMessages[4]->line, 'nested " : N)" does not corrupt the line');
-$check('Failed at /y.php : 2) retry', trim($shapesMessages[4]->message), 'nested " : N)" stays in the message');
-$check(2, controlErrorLogGetProcessor::MESSAGE_VERSION, 'parsed message shape version is bumped for cache invalidation');
+$check('Failed at /y.php : 2) retry', $shapesMessages[4]->message, 'nested " : N)" stays in the message');
+$check('modTemplate::getChunk', $shapesMessages[5]->def, 'def without file/line is parsed');
+$check('', $shapesMessages[5]->file, 'def without file/line keeps file empty');
+$check('Chunk not found', $shapesMessages[5]->message, 'def without file/line keeps its message');
+$check('/x.php', $shapesMessages[6]->file, 'file without line is parsed');
+$check('', $shapesMessages[6]->line, 'file without line keeps line empty');
+$check('no line', $shapesMessages[6]->message, 'file without line keeps its message');
+$check('7', $shapesMessages[7]->line, 'line without file is parsed');
+$check('no file', $shapesMessages[7]->message, 'line without file keeps its message');
+
+// A payload signed with an older message version must be rejected.
+$versionConfig = array_merge($config, ['controlerrorlog.cache_table' => true]);
+$versionCache = new celTestCacheManager();
+$versionModx = new modX($versionConfig, null, $versionCache);
+$versionProcessor = new celMessagesTestGetProcessor($versionModx);
+$versionProcessor->signatureFor($log); // sets file
+$inputsMethod = new ReflectionMethod(controlErrorLogGetProcessor::class, 'getRenderInputs');
+$inputs = $inputsMethod->invoke($versionProcessor);
+$check(true, isset($inputs['message_version']), 'render inputs contain the message version');
+$oldInputs = $inputs;
+$oldInputs['message_version'] = 1;
+$versionCache->data[controlErrorLogProcessor::CACHE_KEY] = [
+    'signature' => md5(serialize($oldInputs)),
+    'count' => 1,
+    'content' => 'stale html',
+];
+$stale = new celMessagesTestGetProcessor(new modX($versionConfig, null, $versionCache));
+$check(false, $stale->process()['object']['from_cache'], 'payload with an older message version is not used');
 
 // Cached responses return the same messages without reading the file.
 $cache = new celTestCacheManager();
@@ -239,7 +267,7 @@ $forwarded = isset($webModx->processorCalls[0]['properties'])
     : [];
 $check(false, array_key_exists('includeMessages', $forwarded), 'web/get does not forward includeMessages to mgr/get');
 
-foreach ([$log, $bigLog, $emptyLog, $weirdLog] as $file) {
+foreach ([$log, $bigLog, $emptyLog, $weirdLog, $shapesLog] as $file) {
     unlink($file);
 }
 rmdir($tmp);

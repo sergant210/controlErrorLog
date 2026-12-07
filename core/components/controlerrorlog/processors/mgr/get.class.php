@@ -366,18 +366,20 @@ class controlErrorLogGetProcessor extends controlErrorLogProcessor
 
     private function parseLogMessage($logMessage)
     {
-        // MODX writes (TYPE [in DEF] @ FILE : LINE) MESSAGE. Anchor the pattern
-        // and keep FILE non-greedy so " : N)" inside the message is not swallowed.
-        if (preg_match('/^\(([A-Z]+)(?: in (.+?))? @ (.+?) : (\d+)\)(?:\s(.*))?$/s', $logMessage->_content, $match)) {
+        // xPDO writes (LEVEL[ in DEF][ @ FILE][ : LINE]) MESSAGE, where each
+        // component is optional and the message may be empty. Strip the line
+        // ending first so an empty message stays empty.
+        $content = rtrim($logMessage->_content, "\r\n");
+        if (preg_match('/^\(([A-Z]+)(?: in (.+?))?(?: @ (.+?))?(?: : (\d+))?\)(?:\s(.*))?$/s', $content, $match)) {
             $logMessage->type = $match[1];
             $logMessage->def = isset($match[2]) ? $match[2] : '';
-            $logMessage->file = $match[3];
-            $logMessage->line = $match[4];
+            $logMessage->file = isset($match[3]) ? $match[3] : '';
+            $logMessage->line = isset($match[4]) ? $match[4] : '';
             $logMessage->message = isset($match[5]) ? $match[5] : '';
             if ($logMessage->def !== '') {
                 $this->defExists = true;
             }
-        } elseif (preg_match('/^\(([A-Z]+)\)\s?(.*)$/s', $logMessage->_content, $match)) {
+        } elseif (preg_match('/^\(([A-Z]+)\)\s?(.*)$/s', $content, $match)) {
             $logMessage->type = $match[1];
             $logMessage->message = $match[2];
         } else {
