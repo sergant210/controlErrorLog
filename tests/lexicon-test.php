@@ -25,6 +25,14 @@ foreach (['default', 'setting'] as $file) {
     $check([], array_values(array_diff(array_keys($en), array_keys($ru))), $file . ': ru covers every en key');
     $check([], array_values(array_diff(array_keys($en), array_keys($nl))), $file . ': nl covers every en key');
     $check([], array_values(array_diff(array_keys($nl), array_keys($en))), $file . ': nl has no orphan keys');
+    // Any nl value identical to en is an untranslated leftover, unless the
+    // word is legitimately the same in Dutch.
+    $sameAsEnglish = ['errorlog_type'];
+    foreach ($en as $key => $value) {
+        if (isset($nl[$key]) && $nl[$key] === $value) {
+            $check(true, in_array($key, $sameAsEnglish, true), $file . ': nl translates ' . $key);
+        }
+    }
 }
 
 $nlDefault = $load('nl', 'default');
