@@ -19,11 +19,15 @@ $downloadFile = $tmp . '/download.log';
 $realLog = $tmp . '/logs/error.log';
 mkdir($core, 0777, true);
 mkdir($docRoot, 0777, true);
+mkdir($tmp . '/core/components/controlerrorlog', 0777, true);
 mkdir($tmp . '/logs', 0777, true);
 file_put_contents($downloadFile, "downloaded log\n");
 file_put_contents($realLog, "real log content\n");
 
 file_put_contents($tmp . '/config.core.php', '<?php define("MODX_CORE_PATH", ' . var_export($tmp . '/core/', true) . ');');
+copy($root . '/core/components/controlerrorlog/bootstrap.php', $tmp . '/core/components/controlerrorlog/bootstrap.php');
+copy($root . '/assets/components/controlerrorlog/bootstrap-locator.php', $docRoot . '/bootstrap-locator.php');
+copy($root . '/assets/components/controlerrorlog/api.php', $docRoot . '/api.php');
 file_put_contents($core . '/modx.class.php', <<<'STUB'
 <?php
 class celApiTestLexicon
@@ -249,7 +253,7 @@ foreach ($cases as $case => $expectation) {
     $command = 'env'
         . ' CEL_DOC_ROOT=' . escapeshellarg($docRoot)
         . ' CEL_CORE_PATH=' . escapeshellarg($root . '/core/components/controlerrorlog/')
-        . ' CEL_API_FILE=' . escapeshellarg($root . '/assets/components/controlerrorlog/api.php')
+        . ' CEL_API_FILE=' . escapeshellarg($docRoot . '/api.php')
         . ' CEL_CASE=' . escapeshellarg($case)
         . ' CEL_DOWNLOAD_FILE=' . escapeshellarg($downloadFile)
         . ' CEL_DOWNLOAD_DIR=' . escapeshellarg($tmp)
@@ -287,10 +291,21 @@ foreach ($cases as $case => $expectation) {
     $check(0, $exitCode, $case . ' token exits cleanly');
 }
 
-foreach ([$tmp . '/runner.php', $tmp . '/config.core.php', $core . '/modx.class.php', $downloadFile, $realLog] as $file) {
+foreach ([
+    $tmp . '/runner.php',
+    $tmp . '/config.core.php',
+    $core . '/modx.class.php',
+    $tmp . '/core/components/controlerrorlog/bootstrap.php',
+    $docRoot . '/bootstrap-locator.php',
+    $docRoot . '/api.php',
+    $downloadFile,
+    $realLog,
+] as $file) {
     unlink($file);
 }
 rmdir($tmp . '/logs');
+rmdir($tmp . '/core/components/controlerrorlog');
+rmdir($tmp . '/core/components');
 rmdir($core);
 rmdir(dirname($core));
 rmdir(dirname(dirname($core)));

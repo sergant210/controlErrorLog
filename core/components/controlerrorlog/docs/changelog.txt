@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The manager connector and public API load MODX through `config.core.php` and `MODX_CORE_PATH`, so a relocated `core` no longer returns HTTP 500. Initialization failures return JSON instead of a plain-text body.
+
 ## [1.5.1-pl] - 2026-12-07
 
 ### Fixed
