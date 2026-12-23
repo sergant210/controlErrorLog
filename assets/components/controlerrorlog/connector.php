@@ -1,14 +1,8 @@
 <?php
 
 require_once __DIR__ . '/bootstrap-locator.php';
-$bootstrap = celFindComponentBootstrap(__DIR__);
-if ($bootstrap === null) {
-    celServerErrorResponse();
-}
-require_once $bootstrap;
-
-$config = celFindModxConfig(celWebBootstrapStartDirs(__DIR__));
-if ($config === null) {
+$config = celLoadWebBootstrap(__DIR__);
+if ($config === false) {
     celServerErrorResponse();
 }
 // The MODX connector owns the $modx lifecycle, so only config discovery is

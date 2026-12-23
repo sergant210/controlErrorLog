@@ -23,11 +23,9 @@ if (empty($_POST['action'])) {
 $action = $_POST['action'];
 
 require_once __DIR__ . '/bootstrap-locator.php';
-$bootstrap = celFindComponentBootstrap(__DIR__);
-if ($bootstrap === null) {
+if (celLoadWebBootstrap(__DIR__) === false) {
     celServerErrorResponse();
 }
-require_once $bootstrap;
 
 try {
     $modx = celBootstrapModx(celWebBootstrapStartDirs(__DIR__));
